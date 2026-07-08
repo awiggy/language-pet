@@ -219,6 +219,9 @@ class QtDeskPet(QObject):
         self.current_text = ""
         self.last_trigger_at = 0.0
         self.bubble: BubbleWidget | None = None
+        self.bubble_timer = QTimer(self)
+        self.bubble_timer.setSingleShot(True)
+        self.bubble_timer.timeout.connect(self._dismiss_bubble)
 
         self.pet = PetWidget()
         screen = app.primaryScreen().availableGeometry()
@@ -227,9 +230,8 @@ class QtDeskPet(QObject):
         self.pet.show()
         self.pet.raise_()
 
-        self.poll_timer = QTimer(self)
-        self.poll_timer.timeout.connect(self._poll_clipboard)
-        self.poll_timer.start(1800)
+        self.clipboard = app.clipboard()
+        self.clipboard.dataChanged.connect(self._on_clipboard_changed)
         QTimer.singleShot(250, lambda: self._show_bubble(TranslationResult("system", STARTUP_HINT)))
         logging.info("qt_desk_pet_start pid=%s", os.getpid())
 
@@ -246,18 +248,17 @@ class QtDeskPet(QObject):
                 logging.exception("qt_terminate_previous_instance_failed")
         PID_PATH.write_text(str(os.getpid()), encoding="utf-8")
 
-    def _poll_clipboard(self) -> None:
+    def _on_clipboard_changed(self) -> None:
         try:
-            candidate = (self.app.clipboard().text() or "").strip()
+            candidate = (self.clipboard.text() or "").strip()
         except Exception:
-            logging.exception("qt_clipboard_poll_failed")
+            logging.exception("qt_clipboard_read_failed")
             self.pet.set_state("error")
             self._show_bubble(TranslationResult("error", CLIPBOARD_MISSING_MESSAGE))
             return
 
         if not (
             candidate
-            and candidate != self.last_clipboard_text
             and len(candidate) > 3
             and any("a" <= ch.lower() <= "z" for ch in candidate)
         ):
@@ -328,7 +329,22 @@ class QtDeskPet(QObject):
         self.bubble.move(x, y)
         self.bubble.show()
         self.bubble.raise_()
-        QTimer.singleShot(8000, self._dismiss_bubble)
+        duration_ms = self._bubble_duration_ms(result)
+        logging.info(
+            "qt_bubble_duration mode=%s chars=%s duration_ms=%s",
+            result.mode,
+            len(result.text),
+            duration_ms,
+        )
+        self.bubble_timer.start(duration_ms)
+
+    @staticmethod
+    def _bubble_duration_ms(result: TranslationResult) -> int:
+        if result.mode == "error":
+            return 12000
+        if result.mode == "system":
+            return 15000 if result.text == LOADING_MESSAGE else 8000
+        return 3000 if len(result.text) <= 60 else 5000
 
     def _dismiss_bubble(self) -> None:
         if self.bubble is not None:
