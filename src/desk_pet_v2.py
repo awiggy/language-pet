@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import queue
 import re
@@ -30,6 +31,38 @@ try:
     import pyperclip
 except ImportError:  # pragma: no cover - depends on local environment
     pyperclip = None
+
+try:  # pragma: no cover - native dependency only available on macOS with pyobjc
+    import objc
+    from AppKit import (
+        NSApp,
+        NSApplication,
+        NSApplicationActivationPolicyAccessory,
+        NSBackingStoreBuffered,
+        NSBezierPath,
+        NSBorderlessWindowMask,
+        NSColor,
+        NSFont,
+        NSFloatingWindowLevel,
+        NSMakePoint,
+        NSMakeRect,
+        NSMutableParagraphStyle,
+        NSPasteboard,
+        NSPasteboardTypeString,
+        NSScreen,
+        NSStatusWindowLevel,
+        NSTextField,
+        NSView,
+        NSWindow,
+    )
+    from Foundation import NSObject, NSTimer
+    from PyObjCTools import AppHelper
+
+    COCOA_AVAILABLE = True
+except Exception:  # pragma: no cover - optional native path
+    COCOA_AVAILABLE = False
+
+USE_COCOA_PET = COCOA_AVAILABLE and os.environ.get("USE_COCOA_PET", "").strip() == "1"
 
 API_URL = "https://api.deepseek.com/v1/chat/completions"
 DEFAULT_MODEL = "deepseek-chat"
@@ -209,7 +242,370 @@ def show_startup_error(message: str) -> None:
     root.destroy()
 
 
-class DeskPet:
+if COCOA_AVAILABLE:
+    class CocoaBubbleView(NSView):
+        def initWithFrame_(self, frame):
+            self = objc.super(CocoaBubbleView, self).initWithFrame_(frame)
+            if self is None:
+                return None
+            self.payload = {
+                "title": "系统提示",
+                "subtitle": "当前状态",
+                "body": "",
+                "foot": "",
+            }
+            return self
+
+        def isOpaque(self):
+            return False
+
+        def updatePayload_(self, payload):
+            self.payload = payload
+            self.setNeedsDisplay_(True)
+
+        def drawRect_(self, _rect):
+            bounds = self.bounds()
+            bg = NSColor.colorWithCalibratedRed_green_blue_alpha_(0.12, 0.13, 0.19, 0.94)
+            stroke = NSColor.colorWithCalibratedRed_green_blue_alpha_(0.34, 0.36, 0.45, 0.95)
+            bg.set()
+            NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(bounds, 16, 16).fill()
+            stroke.set()
+            NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(bounds, 16, 16).stroke()
+
+            title_attrs = {
+                "NSFont": NSFont.boldSystemFontOfSize_(16),
+                "NSColor": NSColor.colorWithCalibratedRed_green_blue_alpha_(0.61, 0.58, 0.99, 1.0),
+            }
+            sub_attrs = {
+                "NSFont": NSFont.systemFontOfSize_(12),
+                "NSColor": NSColor.colorWithCalibratedWhite_alpha_(0.66, 1.0),
+            }
+            body_style = NSMutableParagraphStyle.alloc().init()
+            body_style.setLineSpacing_(4)
+            body_attrs = {
+                "NSFont": NSFont.systemFontOfSize_(15),
+                "NSColor": NSColor.colorWithCalibratedWhite_alpha_(0.92, 1.0),
+                "NSParagraphStyle": body_style,
+            }
+            foot_attrs = {
+                "NSFont": NSFont.systemFontOfSize_(11),
+                "NSColor": NSColor.colorWithCalibratedWhite_alpha_(0.53, 1.0),
+            }
+
+            self.payload["title"].drawInRect_withAttributes_(NSMakeRect(16, bounds.size.height - 34, bounds.size.width - 32, 20), title_attrs)
+            self.payload["subtitle"].drawInRect_withAttributes_(NSMakeRect(16, bounds.size.height - 56, bounds.size.width - 32, 18), sub_attrs)
+            self.payload["body"].drawInRect_withAttributes_(NSMakeRect(16, 38, bounds.size.width - 32, bounds.size.height - 98), body_attrs)
+            if self.payload.get("foot"):
+                self.payload["foot"].drawInRect_withAttributes_(NSMakeRect(16, 14, bounds.size.width - 32, 16), foot_attrs)
+
+
+    class CocoaPetView(NSView):
+        def initWithController_(self, controller):
+            self = objc.super(CocoaPetView, self).initWithFrame_(NSMakeRect(0, 0, 78, 78))
+            if self is None:
+                return None
+            self.controller = controller
+            self.drag_origin = None
+            return self
+
+        def isOpaque(self):
+            return False
+
+        def mouseDown_(self, event):
+            if event.clickCount() == 2:
+                self.controller.show_demo_result()
+                return
+            self.drag_origin = (event.locationInWindow().x, event.locationInWindow().y)
+
+        def mouseDragged_(self, event):
+            if self.drag_origin is None:
+                return
+            window = self.window()
+            frame = window.frame()
+            current = event.locationInWindow()
+            dx = current.x - self.drag_origin[0]
+            dy = current.y - self.drag_origin[1]
+            window.setFrameOrigin_(NSMakePoint(frame.origin.x + dx, frame.origin.y + dy))
+
+        def mouseUp_(self, _event):
+            self.drag_origin = None
+
+        def rightMouseDown_(self, _event):
+            NSApp.terminate_(None)
+
+        def drawRect_(self, _rect):
+            state = self.controller.pet_state
+            body_color = {
+                "idle": NSColor.colorWithCalibratedRed_green_blue_alpha_(0.55, 0.55, 0.99, 1.0),
+                "loading": NSColor.colorWithCalibratedRed_green_blue_alpha_(0.96, 0.62, 0.04, 1.0),
+                "error": NSColor.colorWithCalibratedRed_green_blue_alpha_(0.42, 0.45, 0.50, 1.0),
+            }[state]
+            highlight_color = {
+                "idle": NSColor.colorWithCalibratedRed_green_blue_alpha_(0.66, 0.64, 1.0, 0.95),
+                "loading": NSColor.colorWithCalibratedRed_green_blue_alpha_(1.0, 0.78, 0.34, 0.95),
+                "error": NSColor.colorWithCalibratedRed_green_blue_alpha_(0.62, 0.65, 0.73, 0.95),
+            }[state]
+
+            body_color.set()
+            NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(8, 8, 62, 62)).fill()
+            highlight_color.set()
+            NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(18, 48, 16, 12)).fill()
+
+            NSColor.whiteColor().set()
+            NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(24, 34, 10, 10)).fill()
+            NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(44, 34, 10, 10)).fill()
+            NSColor.colorWithCalibratedWhite_alpha_(0.12, 1.0).set()
+            NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(27, 37, 4, 4)).fill()
+            NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(47, 37, 4, 4)).fill()
+
+            smile = NSBezierPath.bezierPath()
+            if state == "loading":
+                smile.appendBezierPathWithOvalInRect_(NSMakeRect(34, 18, 10, 18))
+            else:
+                smile.moveToPoint_(NSMakePoint(31, 24))
+                smile.curveToPoint_controlPoint1_controlPoint2_(
+                    NSMakePoint(47, 24),
+                    NSMakePoint(35, 14),
+                    NSMakePoint(43, 14),
+                )
+            smile.setLineWidth_(3)
+            NSColor.whiteColor().set()
+            smile.stroke()
+
+
+    class CocoaDeskPet(NSObject):
+        def init(self):
+            self = objc.super(CocoaDeskPet, self).init()
+            if self is None:
+                return None
+            self._claim_single_instance()
+            logging.info("cocoa_desk_pet_start pid=%s", os.getpid())
+            self.client = DeepSeekClient(load_api_key())
+            self.last_clipboard_text = ""
+            self.current_text = ""
+            self.last_trigger_at = 0.0
+            self.pet_state = "idle"
+            self.bubble_window = None
+            self.pet_window = None
+            self.pet_view = None
+            return self
+
+        def _claim_single_instance(self):
+            if PID_PATH.exists():
+                try:
+                    previous_pid = int(PID_PATH.read_text(encoding="utf-8").strip())
+                    if previous_pid and previous_pid != os.getpid():
+                        os.kill(previous_pid, signal.SIGTERM)
+                except Exception:
+                    logging.exception("terminate_previous_instance_failed")
+            PID_PATH.write_text(str(os.getpid()), encoding="utf-8")
+
+        def start(self):
+            app = NSApplication.sharedApplication()
+            app.setActivationPolicy_(NSApplicationActivationPolicyAccessory)
+            self._create_pet_window()
+            self._show_startup_hint()
+            self.clipboard_timer = NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
+                2.0, self, "pollClipboard:", None, True
+            )
+            self.top_timer = NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
+                1.5, self, "refreshWindowLevel:", None, True
+            )
+            AppHelper.runEventLoop()
+
+        def _create_pet_window(self):
+            screen = NSScreen.mainScreen().frame()
+            x = screen.size.width - 110
+            y = 90
+            self.pet_window = NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(
+                NSMakeRect(x, y, 78, 78),
+                NSBorderlessWindowMask,
+                NSBackingStoreBuffered,
+                False,
+            )
+            self.pet_window.setOpaque_(False)
+            self.pet_window.setHasShadow_(False)
+            self.pet_window.setBackgroundColor_(NSColor.clearColor())
+            self.pet_window.setLevel_(NSStatusWindowLevel)
+            self.pet_window.setIgnoresMouseEvents_(False)
+            self.pet_view = CocoaPetView.alloc().initWithController_(self)
+            self.pet_window.setContentView_(self.pet_view)
+            self.pet_window.orderFrontRegardless()
+
+        def refreshWindowLevel_(self, _timer):
+            try:
+                self.pet_window.setLevel_(NSStatusWindowLevel)
+                self.pet_window.orderFrontRegardless()
+                if self.bubble_window is not None:
+                    self.bubble_window.setLevel_(NSFloatingWindowLevel)
+                    self.bubble_window.orderFrontRegardless()
+            except Exception:
+                logging.exception("refresh_window_level_failed")
+
+        def set_pet_state(self, state):
+            self.pet_state = state
+            if self.pet_view is not None:
+                self.pet_view.setNeedsDisplay_(True)
+
+        def pollClipboard_(self, _timer):
+            try:
+                if pyperclip is None:
+                    self.set_pet_state("error")
+                    self.show_error_message(CLIPBOARD_MISSING_MESSAGE, recover=False)
+                    return
+                text = pyperclip.paste()
+                candidate = text.strip()
+                if (
+                    candidate
+                    and candidate != self.last_clipboard_text
+                    and len(candidate) > 3
+                    and any("a" <= ch.lower() <= "z" for ch in candidate)
+                ):
+                    now = time.monotonic()
+                    if now - self.last_trigger_at < MIN_TRIGGER_INTERVAL_SECONDS:
+                        return
+                    self.last_clipboard_text = candidate
+                    self.last_trigger_at = now
+                    self.current_text = candidate[:MAX_INPUT_CHARS]
+                    self._start_translation_request(self.current_text, "quick")
+            except Exception:
+                logging.exception("clipboard_poll_failed")
+
+        def _start_translation_request(self, text, mode):
+            self.set_pet_state("loading")
+            logging.info("start_translation mode=%s chars=%s", mode, len(text))
+            if mode == "quick":
+                self._show_message(LOADING_MESSAGE)
+            threading.Thread(
+                target=self._perform_translation,
+                args=(text, mode),
+                daemon=True,
+            ).start()
+
+        def _perform_translation(self, text, mode):
+            try:
+                result = self.client.translate(text, mode)
+                payload = {
+                    "mode": result.mode,
+                    "text": result.text,
+                }
+                self.performSelectorOnMainThread_withObject_waitUntilDone_("showBubblePayload:", payload, False)
+                self.performSelectorOnMainThread_withObject_waitUntilDone_("setIdleState:", None, False)
+            except MissingAPIKeyError:
+                logging.exception("translation_missing_key")
+                self.performSelectorOnMainThread_withObject_waitUntilDone_("showMissingKey:", None, False)
+            except Exception as exc:
+                logging.exception("translation_failed mode=%s", mode)
+                self.performSelectorOnMainThread_withObject_waitUntilDone_("showFriendlyError:", str(exc), False)
+
+        def setIdleState_(self, _payload):
+            self.set_pet_state("idle")
+
+        def showMissingKey_(self, _payload):
+            self.set_pet_state("error")
+            self.show_error_message("缺少 DEEPSEEK_API_KEY，暂时无法调用翻译。", recover=False)
+
+        def showFriendlyError_(self, text):
+            self.set_pet_state("error")
+            self.show_error_message(self._friendly_error_text(RuntimeError(text)))
+
+        def _friendly_error_text(self, exc):
+            text = str(exc).lower()
+            if "timed out" in text or "timeout" in text:
+                return "这次响应有点慢，我先回到待机。你可以稍后重新复制一次。"
+            if "401" in text or "403" in text:
+                return "API key 可能无效，检查一下 .env 或环境变量。"
+            if "nodename nor servname" in text or "name or service not known" in text:
+                return "网络连接似乎有问题，暂时连不上翻译服务。"
+            return "翻译请求失败了，我先回到待机。你可以稍后再试。"
+
+        def _bubble_payload(self, result):
+            title = {
+                "quick": "速读模式",
+                "explain": "解释模式",
+                "system": "系统提示",
+                "error": "需要处理一下",
+            }.get(result.mode, "桌宠助手")
+            subtitle = {
+                "quick": "翻译完成，可以继续阅读",
+                "explain": "按需多看一层",
+                "system": "当前状态",
+                "error": "我先暂停这次请求",
+            }.get(result.mode, "")
+            foot = ""
+            if result.mode == "quick" and self.current_text:
+                foot = "复制新的英文会再次触发"
+            elif result.mode == "error":
+                foot = "可检查网络、API key 或稍后重试"
+            elif result.mode == "explain":
+                foot = "结果会停留 8 秒"
+            return {
+                "title": title,
+                "subtitle": subtitle,
+                "body": result.text,
+                "foot": foot,
+            }
+
+        def _estimated_bubble_height(self, payload):
+            body_lines = payload["body"].count("\n") + max(2, math.ceil(len(payload["body"]) / 18))
+            return min(260, 92 + body_lines * 24 + (18 if payload.get("foot") else 0))
+
+        def showBubblePayload_(self, payload):
+            result = TranslationResult(mode=payload["mode"], text=payload["text"])
+            content = self._bubble_payload(result)
+            width = 340
+            height = self._estimated_bubble_height(content)
+            frame = self.pet_window.frame()
+            x = max(24, frame.origin.x - width + 120)
+            y = frame.origin.y + 70
+
+            if self.bubble_window is None:
+                self.bubble_window = NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(
+                    NSMakeRect(x, y, width, height),
+                    NSBorderlessWindowMask,
+                    NSBackingStoreBuffered,
+                    False,
+                )
+                self.bubble_window.setOpaque_(False)
+                self.bubble_window.setHasShadow_(True)
+                self.bubble_window.setBackgroundColor_(NSColor.clearColor())
+                self.bubble_window.setLevel_(NSFloatingWindowLevel)
+                self.bubble_window.setIgnoresMouseEvents_(True)
+                bubble_view = CocoaBubbleView.alloc().initWithFrame_(NSMakeRect(0, 0, width, height))
+                self.bubble_window.setContentView_(bubble_view)
+            else:
+                self.bubble_window.setFrame_display_(NSMakeRect(x, y, width, height), True)
+
+            self.bubble_window.contentView().setFrame_(NSMakeRect(0, 0, width, height))
+            self.bubble_window.contentView().updatePayload_(content)
+            self.bubble_window.orderFrontRegardless()
+            self.performSelector_withObject_afterDelay_("hideBubble:", None, 8.0)
+
+        def hideBubble_(self, _payload):
+            if self.bubble_window is not None:
+                self.bubble_window.orderOut_(None)
+
+        def _show_message(self, text):
+            self.showBubblePayload_({"mode": "system", "text": text})
+
+        def show_error_message(self, text, recover=True):
+            self.showBubblePayload_({"mode": "error", "text": text})
+            if recover:
+                self.performSelector_withObject_afterDelay_("setIdleState:", None, 5.0)
+
+        def _show_startup_hint(self):
+            self._show_message(STARTUP_HINT)
+
+        def show_demo_result(self):
+            demo = TranslationResult(
+                mode="quick",
+                text="1. 有趣的是，香料甚至赋予地方菜肴个性。\n2. 香料塑造地方菜特色。",
+            )
+            self.current_text = "demo"
+            self.showBubblePayload_({"mode": demo.mode, "text": demo.text})
+
+
+class TkDeskPet:
     def __init__(self) -> None:
         self._claim_single_instance()
         logging.info("desk_pet_start pid=%s", os.getpid())
@@ -285,28 +681,40 @@ class DeskPet:
     def _build_pet(self) -> None:
         self.cv = tk.Canvas(
             self.win,
-            width=72,
-            height=72,
+            width=78,
+            height=78,
             bg=self.window_bg,
             highlightthickness=0,
+            bd=0,
         )
         self.cv.pack()
 
-        self.body = self.cv.create_oval(8, 10, 64, 66, fill="#8b8cfc", outline="")
-        self.eye_l = self.cv.create_oval(24, 24, 32, 32, fill="white", outline="")
-        self.eye_r = self.cv.create_oval(40, 24, 48, 32, fill="white", outline="")
-        self.cv.create_oval(26, 26, 30, 30, fill="#1a1b1e", outline="")
-        self.cv.create_oval(42, 26, 46, 30, fill="#1a1b1e", outline="")
+        pet_fill = "#8b8cfc"
+        self.pet_parts = [
+            self.cv.create_oval(8, 2, 28, 22, fill=pet_fill, outline=""),
+            self.cv.create_oval(50, 2, 70, 22, fill=pet_fill, outline=""),
+            self.cv.create_oval(0, 24, 18, 46, fill=pet_fill, outline=""),
+            self.cv.create_oval(60, 24, 78, 46, fill=pet_fill, outline=""),
+            self.cv.create_oval(14, 58, 30, 78, fill=pet_fill, outline=""),
+            self.cv.create_oval(48, 58, 64, 78, fill=pet_fill, outline=""),
+        ]
+        self.body = self.cv.create_oval(8, 8, 70, 70, fill=pet_fill, outline="")
+        self.highlight = self.cv.create_oval(18, 16, 34, 30, fill="#a7a3ff", outline="")
+        self.pet_parts.extend([self.body, self.highlight])
+        self.eye_l = self.cv.create_oval(24, 26, 34, 36, fill="white", outline="")
+        self.eye_r = self.cv.create_oval(44, 26, 54, 36, fill="white", outline="")
+        self.cv.create_oval(27, 29, 31, 33, fill="#1a1b1e", outline="")
+        self.cv.create_oval(47, 29, 51, 33, fill="#1a1b1e", outline="")
         self.mouth = self.cv.create_arc(
-            32,
-            34,
-            40,
-            42,
+            33,
+            41,
+            45,
+            51,
             start=0,
             extent=-180,
             style=tk.ARC,
             outline="white",
-            width=2,
+            width=3,
         )
 
     def _claim_single_instance(self) -> None:
@@ -399,16 +807,22 @@ class DeskPet:
 
     def _set_pet_state(self, state: str) -> None:
         if state == "loading":
-            self.cv.itemconfig(self.body, fill="#f59e0b")
-            self.cv.coords(self.mouth, 32, 34, 40, 46)
+            for shape in self.pet_parts:
+                self.cv.itemconfig(shape, fill="#f59e0b")
+            self.cv.itemconfig(self.highlight, fill="#ffc65c")
+            self.cv.coords(self.mouth, 32, 40, 46, 58)
             self.cv.itemconfig(self.mouth, start=0, extent=359)
         elif state == "error":
-            self.cv.itemconfig(self.body, fill="#6b7280")
-            self.cv.coords(self.mouth, 32, 34, 40, 42)
+            for shape in self.pet_parts:
+                self.cv.itemconfig(shape, fill="#6b7280")
+            self.cv.itemconfig(self.highlight, fill="#8a90a0")
+            self.cv.coords(self.mouth, 33, 45, 45, 53)
             self.cv.itemconfig(self.mouth, start=0, extent=-180)
         else:
-            self.cv.itemconfig(self.body, fill="#8b8cfc")
-            self.cv.coords(self.mouth, 32, 34, 40, 42)
+            for shape in self.pet_parts:
+                self.cv.itemconfig(shape, fill="#8b8cfc")
+            self.cv.itemconfig(self.highlight, fill="#a7a3ff")
+            self.cv.coords(self.mouth, 33, 41, 45, 51)
             self.cv.itemconfig(self.mouth, start=0, extent=-180)
 
     def _show_message(self, text: str) -> None:
@@ -564,7 +978,10 @@ class DeskPet:
 
 def main() -> None:
     try:
-        DeskPet()
+        if USE_COCOA_PET and sys.platform == "darwin":
+            CocoaDeskPet.alloc().init().start()
+        else:
+            TkDeskPet()
     except MissingAPIKeyError:
         show_startup_error(
             "没有检测到 DEEPSEEK_API_KEY。\n\n"

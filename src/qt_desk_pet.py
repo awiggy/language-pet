@@ -1,0 +1,360 @@
+"""Qt display layer for the English desktop pet.
+
+This keeps the existing translation behavior while replacing Tk's window layer
+with a genuinely translucent, frameless, always-on-top Qt window.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+from PySide6.QtCore import QObject, QPoint, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import QApplication, QFrame, QLabel, QVBoxLayout, QWidget
+
+try:
+    from .desk_pet_v2 import (
+        CLIPBOARD_MISSING_MESSAGE,
+        LOADING_MESSAGE,
+        MAX_INPUT_CHARS,
+        MIN_TRIGGER_INTERVAL_SECONDS,
+        PID_PATH,
+        STARTUP_HINT,
+        DeepSeekClient,
+        MissingAPIKeyError,
+        TranslationResult,
+        load_api_key,
+    )
+except ImportError:  # direct launch: python src/qt_desk_pet.py
+    from desk_pet_v2 import (
+        CLIPBOARD_MISSING_MESSAGE,
+        LOADING_MESSAGE,
+        MAX_INPUT_CHARS,
+        MIN_TRIGGER_INTERVAL_SECONDS,
+        PID_PATH,
+        STARTUP_HINT,
+        DeepSeekClient,
+        MissingAPIKeyError,
+        TranslationResult,
+        load_api_key,
+    )
+
+
+class TranslationBridge(QObject):
+    succeeded = Signal(object)
+    failed = Signal(str)
+
+
+class PetWidget(QWidget):
+    double_clicked = Signal()
+
+    COLORS = {
+        "idle": (QColor("#8587f8"), QColor("#aaa7ff")),
+        "loading": (QColor("#f59e0b"), QColor("#ffc65c")),
+        "error": (QColor("#737887"), QColor("#979cab")),
+    }
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.state = "idle"
+        self.drag_offset: QPoint | None = None
+        self.setFixedSize(92, 92)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Tool
+        )
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+
+    def set_state(self, state: str) -> None:
+        self.state = state if state in self.COLORS else "idle"
+        self.update()
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        body, highlight = self.COLORS[self.state]
+        painter.setPen(Qt.PenStyle.NoPen)
+
+        # Only the pet is painted. The rest of this frameless window stays clear.
+        painter.setBrush(body)
+        painter.drawEllipse(QRectF(12, 12, 68, 68))
+
+        painter.setBrush(highlight)
+        painter.drawEllipse(QRectF(23, 20, 18, 15))
+
+        painter.setBrush(QColor("#ffffff"))
+        painter.drawEllipse(QRectF(28, 34, 13, 13))
+        painter.drawEllipse(QRectF(51, 34, 13, 13))
+        painter.setBrush(QColor("#20212a"))
+        painter.drawEllipse(QRectF(32, 38, 5, 5))
+        painter.drawEllipse(QRectF(55, 38, 5, 5))
+
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor("#ffffff"), 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        mouth = QPainterPath()
+        if self.state == "loading":
+            painter.drawEllipse(QRectF(39, 52, 14, 21))
+        elif self.state == "error":
+            mouth.moveTo(40, 65)
+            mouth.quadTo(46, 57, 52, 65)
+            painter.drawPath(mouth)
+        else:
+            mouth.moveTo(39, 57)
+            mouth.quadTo(46, 68, 53, 57)
+            painter.drawPath(mouth)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+            event.accept()
+        elif event.button() == Qt.MouseButton.RightButton:
+            QApplication.quit()
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if self.drag_offset is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            self.move(event.globalPosition().toPoint() - self.drag_offset)
+            event.accept()
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        self.drag_offset = None
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+        event.accept()
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.double_clicked.emit()
+            event.accept()
+
+
+class BubbleWidget(QFrame):
+    def __init__(self, result: TranslationResult, has_source: bool) -> None:
+        super().__init__()
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Tool
+        )
+        self.setObjectName("bubble")
+        self.setStyleSheet(
+            """
+            QFrame#bubble {
+                background: rgba(30, 31, 43, 242);
+                border: 1px solid rgba(139, 140, 252, 85);
+                border-radius: 16px;
+            }
+            QLabel { background: transparent; }
+            """
+        )
+        self.setMaximumWidth(370)
+
+        titles = {
+            "quick": ("速读模式", "翻译完成，可以继续阅读"),
+            "explain": ("解释模式", "按需多看一层"),
+            "system": ("系统提示", "当前状态"),
+            "error": ("需要处理一下", "我先暂停这次请求"),
+        }
+        title, subtitle = titles.get(result.mode, ("桌宠助手", ""))
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 14, 18, 14)
+        layout.setSpacing(5)
+        layout.addWidget(self._label(title, "#9294ff", 14, True))
+        if subtitle:
+            layout.addWidget(self._label(subtitle, "#8c93a8", 12))
+
+        body = self._label(result.text, "#d2d4dd", 14)
+        body.setWordWrap(True)
+        body.setMinimumWidth(270)
+        layout.addSpacing(5)
+        layout.addWidget(body)
+
+        footer = ""
+        if result.mode == "quick" and has_source:
+            footer = "复制新的英文会再次触发"
+        elif result.mode == "error":
+            footer = "可检查网络、API key 或稍后重试"
+        if footer:
+            label = self._label(footer, "#747b90", 11)
+            label.setAlignment(Qt.AlignmentFlag.AlignRight)
+            layout.addSpacing(4)
+            layout.addWidget(label)
+
+    @staticmethod
+    def _label(text: str, color: str, size: int, bold: bool = False) -> QLabel:
+        label = QLabel(text)
+        font = QFont()
+        font.setPointSize(size)
+        font.setBold(bold)
+        label.setFont(font)
+        label.setStyleSheet(f"color: {color};")
+        return label
+
+
+class QtDeskPet(QObject):
+    def __init__(self, app: QApplication) -> None:
+        super().__init__()
+        self.app = app
+        self._claim_single_instance()
+        self.client = DeepSeekClient(load_api_key())
+        self.bridge = TranslationBridge()
+        self.bridge.succeeded.connect(self._translation_succeeded)
+        self.bridge.failed.connect(self._translation_failed)
+
+        self.last_clipboard_text = ""
+        self.current_text = ""
+        self.last_trigger_at = 0.0
+        self.bubble: BubbleWidget | None = None
+
+        self.pet = PetWidget()
+        screen = app.primaryScreen().availableGeometry()
+        self.pet.move(screen.right() - self.pet.width() - 24, screen.bottom() - self.pet.height() - 24)
+        self.pet.double_clicked.connect(self._show_demo)
+        self.pet.show()
+        self.pet.raise_()
+
+        self.poll_timer = QTimer(self)
+        self.poll_timer.timeout.connect(self._poll_clipboard)
+        self.poll_timer.start(1800)
+        QTimer.singleShot(250, lambda: self._show_bubble(TranslationResult("system", STARTUP_HINT)))
+        logging.info("qt_desk_pet_start pid=%s", os.getpid())
+
+    @staticmethod
+    def _claim_single_instance() -> None:
+        if PID_PATH.exists():
+            try:
+                previous_pid = int(PID_PATH.read_text(encoding="utf-8").strip())
+                if previous_pid and previous_pid != os.getpid():
+                    os.kill(previous_pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            except Exception:
+                logging.exception("qt_terminate_previous_instance_failed")
+        PID_PATH.write_text(str(os.getpid()), encoding="utf-8")
+
+    def _poll_clipboard(self) -> None:
+        try:
+            candidate = (self.app.clipboard().text() or "").strip()
+        except Exception:
+            logging.exception("qt_clipboard_poll_failed")
+            self.pet.set_state("error")
+            self._show_bubble(TranslationResult("error", CLIPBOARD_MISSING_MESSAGE))
+            return
+
+        if not (
+            candidate
+            and candidate != self.last_clipboard_text
+            and len(candidate) > 3
+            and any("a" <= ch.lower() <= "z" for ch in candidate)
+        ):
+            return
+
+        now = time.monotonic()
+        if now - self.last_trigger_at < MIN_TRIGGER_INTERVAL_SECONDS:
+            return
+        self.last_clipboard_text = candidate
+        self.last_trigger_at = now
+        self.current_text = candidate[:MAX_INPUT_CHARS]
+        logging.info("qt_clipboard_trigger chars=%s", len(self.current_text))
+        self._start_translation(self.current_text, "quick")
+
+    def _start_translation(self, text: str, mode: str) -> None:
+        self.pet.set_state("loading")
+        if mode == "quick":
+            self._show_bubble(TranslationResult("system", LOADING_MESSAGE))
+        threading.Thread(target=self._perform_translation, args=(text, mode), daemon=True).start()
+
+    def _perform_translation(self, text: str, mode: str) -> None:
+        try:
+            self.bridge.succeeded.emit(self.client.translate(text, mode))
+        except Exception as exc:
+            logging.exception("qt_translation_failed mode=%s", mode)
+            self.bridge.failed.emit(self._friendly_error_text(exc))
+
+    def _translation_succeeded(self, result: TranslationResult) -> None:
+        logging.info("qt_translation_success mode=%s text=%r", result.mode, result.text[:120])
+        self.pet.set_state("idle")
+        self._show_bubble(result)
+        self._notify_result(result)
+
+    def _translation_failed(self, message: str) -> None:
+        self.pet.set_state("error")
+        self._show_bubble(TranslationResult("error", message))
+        QTimer.singleShot(5000, lambda: self.pet.set_state("idle"))
+
+    @staticmethod
+    def _friendly_error_text(exc: Exception) -> str:
+        text = str(exc).lower()
+        if "timed out" in text or "timeout" in text:
+            return "这次响应有点慢，我先回到待机。你可以稍后重新复制一次。"
+        if "401" in text or "403" in text:
+            return "API key 可能无效，检查一下 .env 或环境变量。"
+        if "nodename nor servname" in text or "name or service not known" in text:
+            return "网络连接似乎有问题，暂时连不上翻译服务。"
+        return "翻译请求失败了，我先回到待机。你可以稍后再试。"
+
+    def _show_demo(self) -> None:
+        self.current_text = "demo"
+        self._show_bubble(
+            TranslationResult(
+                "quick",
+                "1. 有趣的是，香料甚至赋予地方菜肴个性。\n2. 香料塑造地方菜特色。",
+            )
+        )
+
+    def _show_bubble(self, result: TranslationResult) -> None:
+        if self.bubble is not None:
+            self.bubble.close()
+        self.bubble = BubbleWidget(result, bool(self.current_text))
+        self.bubble.adjustSize()
+
+        screen = self.app.primaryScreen().availableGeometry()
+        x = max(screen.left() + 16, self.pet.x() - self.bubble.width() + self.pet.width())
+        y = max(screen.top() + 16, self.pet.y() - self.bubble.height() - 10)
+        self.bubble.move(x, y)
+        self.bubble.show()
+        self.bubble.raise_()
+        QTimer.singleShot(8000, self._dismiss_bubble)
+
+    def _dismiss_bubble(self) -> None:
+        if self.bubble is not None:
+            self.bubble.close()
+            self.bubble = None
+
+    @staticmethod
+    def _notify_result(result: TranslationResult) -> None:
+        if sys.platform != "darwin" or result.mode == "system":
+            return
+        body = result.text.replace('"', "'")[:180]
+        subtitle = "速读翻译完成" if result.mode == "quick" else "解释结果"
+        script = f'display notification "{body}" with title "英语助手" subtitle "{subtitle}"'
+        try:
+            subprocess.run(["osascript", "-e", script], check=False)
+        except Exception:
+            logging.exception("qt_mac_notification_failed")
+
+
+def main() -> int:
+    app = QApplication(sys.argv)
+    app.setApplicationName("EnglishPet")
+    app.setQuitOnLastWindowClosed(False)
+    try:
+        controller = QtDeskPet(app)
+        app._english_pet_controller = controller  # keep the QObject alive
+    except MissingAPIKeyError:
+        logging.exception("qt_missing_api_key")
+        return 2
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

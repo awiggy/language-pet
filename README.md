@@ -48,7 +48,8 @@
 
 目前已经有两个入口：
 
-- `src/desk_pet_v2.py`：桌宠主程序
+- `src/qt_desk_pet.py`：当前默认桌宠程序（透明、无边框、置顶）
+- `src/desk_pet_v2.py`：旧版 Tk 稳定回退程序与共用翻译逻辑
 - `src/demo_cli.py`：本地命令行 demo，适合先验证 `quick / explain` 输出
 
 如果当前环境还没准备好桌宠依赖或剪贴板联动，优先先跑 `demo_cli.py` 做联调演示会更稳。
@@ -69,7 +70,7 @@
 之后优先用 `.venv` 里的 Python 运行桌宠：
 
 ```bash
-.venv/bin/python src/desk_pet_v2.py
+.venv/bin/python src/qt_desk_pet.py
 ```
 
 也可以直接双击项目根目录的 `run_pet.command`。
