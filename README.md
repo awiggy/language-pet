@@ -1,0 +1,90 @@
+# 桌宠式英语助手 v2
+
+这是从原型 `英语助手` 拆出来的升级工作区。
+
+当前目标不是重做一个很大的聊天英语助手，而是在已经跑通的桌宠翻译原型上，保留快速阅读体验，再增加一个按需触发的解释模式。
+
+## 当前定位
+
+一个常驻桌面的英语辅助工具：
+
+- 默认用于快速阅读：复制英文后快速返回中文翻译和要点。
+- 按需进入解释：需要学习时，再展开词义、短语、句子结构或例句。
+- 不优先接入聊天软件，不做语音转文字，不做复杂多轮对话。
+
+## 原型来源
+
+原型文件位于共享盘：
+
+`/Volumes/.claude/skill/项目及待办/英语助手`
+
+已看到的主要文件：
+
+- `float.html`
+- `float_server.py`
+- `pet/pet.html`
+- `pet/pet_server.py`
+- `pet/pet_tk.py`
+
+原型中已经包含桌宠 UI、剪贴板轮询、DeepSeek API 调用、浮窗展示和错误提示。v2 会基于这些能力重新整理，而不是从零幻想。
+
+## 本地目录
+
+- `MEMORY.md`：项目记忆、待做清单、进度追踪。
+- `docs/`：项目体检、v2 功能说明、后续设计记录。
+- `src/`：后续放整理后的代码。
+- `assets/`：后续放截图、桌宠形象、演示素材。
+- `.env.example`：API key 配置示例，不提交真实 key。
+
+## 安全提醒
+
+原型代码里出现过明文 DeepSeek API key。后续整理代码时，必须改成从环境变量读取：
+
+`DEEPSEEK_API_KEY`
+
+真实 key 不要写进代码、作品集、GitHub 或截图里。
+
+## 当前可运行入口
+
+目前已经有两个入口：
+
+- `src/desk_pet_v2.py`：桌宠主程序
+- `src/demo_cli.py`：本地命令行 demo，适合先验证 `quick / explain` 输出
+
+如果当前环境还没准备好桌宠依赖或剪贴板联动，优先先跑 `demo_cli.py` 做联调演示会更稳。
+
+## 本地依赖
+
+当前项目已经确认需要：
+
+- `pyperclip`：读取剪贴板
+
+推荐做法是使用项目自己的虚拟环境：
+
+```bash
+/Users/shuke/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+```
+
+之后优先用 `.venv` 里的 Python 运行桌宠：
+
+```bash
+.venv/bin/python src/desk_pet_v2.py
+```
+
+也可以直接双击项目根目录的 `run_pet.command`。
+
+## API key 配置方式
+
+现在支持两种读取方式：
+
+- 系统环境变量 `DEEPSEEK_API_KEY`
+- 项目根目录下的 `.env`
+
+最省事的本地做法是：
+
+```bash
+cp .env.example .env
+```
+
+然后把 `.env` 里的占位值改成你自己的 key。

@@ -1,0 +1,52 @@
+"""Local demo entry for Desk Pet v2.
+
+Usage:
+    python demo_cli.py --mode quick --text "Interestingly, spices even give personality..."
+    python demo_cli.py --mode explain
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+from desk_pet_v2 import DeepSeekClient, load_api_key
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="桌宠式英语助手 v2 本地 demo")
+    parser.add_argument(
+        "--mode",
+        choices=("quick", "explain"),
+        default="quick",
+        help="选择返回模式：quick 或 explain",
+    )
+    parser.add_argument(
+        "--text",
+        help="直接传入要翻译的英文；如果不传，就从标准输入读取",
+    )
+    return parser.parse_args()
+
+
+def load_text(args: argparse.Namespace) -> str:
+    if args.text and args.text.strip():
+        return args.text.strip()
+
+    incoming = sys.stdin.read().strip()
+    if incoming:
+        return incoming
+
+    raise SystemExit("请通过 --text 或标准输入提供英文内容。")
+
+
+def main() -> None:
+    args = parse_args()
+    text = load_text(args)
+    client = DeepSeekClient(load_api_key())
+    result = client.translate(text=text, mode=args.mode)
+    print(f"[{args.mode}]")
+    print(result.text)
+
+
+if __name__ == "__main__":
+    main()
