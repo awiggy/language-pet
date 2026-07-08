@@ -14,6 +14,12 @@ import sys
 import threading
 import time
 
+try:
+    from AppKit import NSPasteboard, NSPasteboardTypeString
+except ImportError:  # pragma: no cover - non-macOS fallback
+    NSPasteboard = None
+    NSPasteboardTypeString = None
+
 from PySide6.QtCore import QObject, QPoint, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QApplication, QFrame, QLabel, QVBoxLayout, QWidget
@@ -69,7 +75,6 @@ class PetWidget(QWidget):
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
-            | Qt.WindowType.Tool
         )
         self.setCursor(Qt.CursorShape.OpenHandCursor)
 
@@ -142,7 +147,6 @@ class BubbleWidget(QFrame):
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
-            | Qt.WindowType.Tool
         )
         self.setStyleSheet(
             """
@@ -231,7 +235,16 @@ class QtDeskPet(QObject):
         self.pet.raise_()
 
         self.clipboard = app.clipboard()
-        self.clipboard.dataChanged.connect(self._on_clipboard_changed)
+        self.native_pasteboard = NSPasteboard.generalPasteboard() if NSPasteboard else None
+        if self.native_pasteboard is not None:
+            self.last_pasteboard_change = int(self.native_pasteboard.changeCount())
+            self.clipboard_timer = QTimer(self)
+            self.clipboard_timer.timeout.connect(self._poll_native_clipboard)
+            self.clipboard_timer.start(400)
+            logging.info("qt_clipboard_backend native_pasteboard")
+        else:
+            self.clipboard.dataChanged.connect(self._on_clipboard_changed)
+            logging.info("qt_clipboard_backend qt_data_changed")
         QTimer.singleShot(250, lambda: self._show_bubble(TranslationResult("system", STARTUP_HINT)))
         logging.info("qt_desk_pet_start pid=%s", os.getpid())
 
@@ -248,6 +261,17 @@ class QtDeskPet(QObject):
                 logging.exception("qt_terminate_previous_instance_failed")
         PID_PATH.write_text(str(os.getpid()), encoding="utf-8")
 
+    def _poll_native_clipboard(self) -> None:
+        try:
+            change_count = int(self.native_pasteboard.changeCount())
+            if change_count == self.last_pasteboard_change:
+                return
+            self.last_pasteboard_change = change_count
+            candidate = self.native_pasteboard.stringForType_(NSPasteboardTypeString) or ""
+            self._handle_clipboard_text(str(candidate))
+        except Exception:
+            logging.exception("native_clipboard_poll_failed")
+
     def _on_clipboard_changed(self) -> None:
         try:
             candidate = (self.clipboard.text() or "").strip()
@@ -256,6 +280,11 @@ class QtDeskPet(QObject):
             self.pet.set_state("error")
             self._show_bubble(TranslationResult("error", CLIPBOARD_MISSING_MESSAGE))
             return
+
+        self._handle_clipboard_text(candidate)
+
+    def _handle_clipboard_text(self, candidate: str) -> None:
+        candidate = candidate.strip()
 
         if not (
             candidate
