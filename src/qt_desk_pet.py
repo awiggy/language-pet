@@ -144,14 +144,8 @@ class BubbleWidget(QFrame):
             | Qt.WindowType.WindowStaysOnTopHint
             | Qt.WindowType.Tool
         )
-        self.setObjectName("bubble")
         self.setStyleSheet(
             """
-            QFrame#bubble {
-                background: rgba(30, 31, 43, 242);
-                border: 1px solid rgba(139, 140, 252, 85);
-                border-radius: 16px;
-            }
             QLabel { background: transparent; }
             """
         )
@@ -188,6 +182,17 @@ class BubbleWidget(QFrame):
             label.setAlignment(Qt.AlignmentFlag.AlignRight)
             layout.addSpacing(4)
             layout.addWidget(label)
+
+    def paintEvent(self, event) -> None:
+        # Paint the card explicitly. A top-level translucent Qt widget cannot
+        # reliably depend on a stylesheet background on every macOS setup.
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        card = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        painter.setBrush(QColor(27, 28, 39, 248))
+        painter.setPen(QPen(QColor(139, 140, 252, 115), 1.25))
+        painter.drawRoundedRect(card, 16, 16)
+        super().paintEvent(event)
 
     @staticmethod
     def _label(text: str, color: str, size: int, bold: bool = False) -> QLabel:
