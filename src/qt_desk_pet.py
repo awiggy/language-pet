@@ -252,6 +252,7 @@ class QtDeskPet(QObject):
         self.last_clipboard_text = ""
         self.current_text = ""
         self.last_trigger_at = 0.0
+        self.result_cache: dict[tuple[str, str], TranslationResult] = {}
         self.bubble: BubbleWidget | None = None
         self.bubble_timer = QTimer(self)
         self.bubble_timer.setSingleShot(True)
@@ -333,6 +334,14 @@ class QtDeskPet(QObject):
         self._start_translation(self.current_text, "quick")
 
     def _start_translation(self, text: str, mode: str) -> None:
+        cached_result = self.result_cache.get((mode, text))
+        if cached_result is not None:
+            logging.info("qt_cache_hit mode=%s chars=%s", mode, len(text))
+            self.pet.set_state("idle")
+            self._show_bubble(cached_result)
+            self._notify_result(cached_result)
+            return
+
         self.pet.set_state("loading")
         if mode == "quick":
             self._show_bubble(TranslationResult("system", LOADING_MESSAGE))
@@ -342,7 +351,9 @@ class QtDeskPet(QObject):
 
     def _perform_translation(self, text: str, mode: str) -> None:
         try:
-            self.bridge.succeeded.emit(self.client.translate(text, mode))
+            result = self.client.translate(text, mode)
+            self.result_cache[(mode, text)] = result
+            self.bridge.succeeded.emit(result)
         except Exception as exc:
             logging.exception("qt_translation_failed mode=%s", mode)
             self.bridge.failed.emit(self._friendly_error_text(exc))
