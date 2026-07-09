@@ -75,8 +75,10 @@ CLIPBOARD_MISSING_MESSAGE = "当前环境缺少剪贴板依赖，暂时无法自
 QUICK_PROMPT = (
     "你是简洁的英语老师。"
     "用户正在快速阅读英文内容。"
-    "请只返回：1.中文翻译 2.一句要点。"
-    "控制在60字内，优先保证阅读不中断。"
+    "速读模式只负责帮用户继续读下去，不做学习讲解。"
+    "只返回两行：翻译：... 要点：..."
+    "不要解释词汇，不要例句，不要背景展开。"
+    "总长尽量控制在50到80个中文字符，最多不要超过90字。"
 )
 
 EXPLAIN_PROMPT = (
@@ -147,6 +149,22 @@ def _normalize_explain_line(line: str) -> str:
     return numbered
 
 
+def _clip_text(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    return text[: max(0, limit - 1)].rstrip("，。；、 ") + "…"
+
+
+def _normalize_quick_line(line: str, fallback_label: str) -> str:
+    numbered = re.sub(r"^\s*[1-2][\.\、]\s*", "", line).strip()
+    for label in ("中文翻译", "翻译", "译文", "一句要点", "要点", "重点"):
+        if numbered.startswith(f"{label}：") or numbered.startswith(f"{label}:"):
+            content = numbered[len(label) + 1 :].strip()
+            canonical = "翻译" if label in ("中文翻译", "翻译", "译文") else "要点"
+            return f"{canonical}：{content}" if content else f"{canonical}："
+    return f"{fallback_label}：{numbered}"
+
+
 def format_result_text(mode: str, text: str) -> str:
     cleaned = text.strip()
     if not cleaned:
@@ -157,7 +175,11 @@ def format_result_text(mode: str, text: str) -> str:
         return cleaned
 
     if mode == "quick":
-        return "\n".join(lines[:2])
+        first = _clip_text(_normalize_quick_line(lines[0], "翻译"), 56)
+        if len(lines) >= 2:
+            second = _clip_text(_normalize_quick_line(lines[1], "要点"), 28)
+            return "\n".join([first, second])
+        return first
 
     if mode == "explain":
         normalized: list[str] = []
@@ -211,8 +233,8 @@ class DeepSeekClient:
                     {"role": "system", "content": prompt},
                     {"role": "user", "content": text[:2000]},
                 ],
-                "max_tokens": 220 if mode == "explain" else 120,
-                "temperature": 0.4 if mode == "quick" else 0.6,
+                "max_tokens": 220 if mode == "explain" else 90,
+                "temperature": 0.25 if mode == "quick" else 0.6,
             }
         ).encode()
 
