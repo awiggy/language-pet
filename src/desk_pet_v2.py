@@ -90,6 +90,17 @@ EXPLAIN_PROMPT = (
     "必要时可补一个很短的例句，总长度控制在140字内。"
 )
 
+PARAGRAPH_PROMPT = (
+    "你是帮助用户快速读懂英文段落的阅读助手。"
+    "用户复制的是较长段落，不要逐句全文翻译。"
+    "请只返回四行："
+    "1.概览：用一句话说明这段在讲什么。"
+    "2.结构：用“先...再...”说明段落推进。"
+    "3.难点：挑2到4个最影响理解的词组，括号给中文。"
+    "4.关键句：挑一句最关键的英文，给极短中文解释。"
+    "总长控制在180字内，避免大段翻译。"
+)
+
 
 class MissingAPIKeyError(RuntimeError):
     """Raised when no API key is available in the environment."""
@@ -138,6 +149,9 @@ def _normalize_explain_line(line: str) -> str:
         ("难点", ["难点词或短语", "难点词", "短语", "词汇难点", "难点"]),
         ("说明", ["简短解释", "解释", "说明", "要点解释"]),
         ("例句", ["例句"]),
+        ("概览", ["概览", "总览", "大意", "主旨"]),
+        ("结构", ["结构", "段落结构", "推进"]),
+        ("关键句", ["关键句", "重点句", "核心句"]),
     ]
 
     for canonical, aliases in label_map:
@@ -195,6 +209,14 @@ def format_result_text(mode: str, text: str) -> str:
                 normalized.append(normalized_line)
         return "\n\n".join(normalized[:4])
 
+    if mode == "paragraph":
+        normalized = []
+        for line in lines:
+            normalized_line = _normalize_explain_line(line)
+            if normalized_line:
+                normalized.append(_clip_text(normalized_line, 86))
+        return "\n\n".join(normalized[:4])
+
     return cleaned
 
 
@@ -231,7 +253,12 @@ class DeepSeekClient:
         self.model = model
 
     def translate(self, text: str, mode: str) -> TranslationResult:
-        prompt = EXPLAIN_PROMPT if mode == "explain" else QUICK_PROMPT
+        prompts = {
+            "quick": QUICK_PROMPT,
+            "explain": EXPLAIN_PROMPT,
+            "paragraph": PARAGRAPH_PROMPT,
+        }
+        prompt = prompts.get(mode, QUICK_PROMPT)
         payload = json.dumps(
             {
                 "model": self.model,
@@ -239,7 +266,7 @@ class DeepSeekClient:
                     {"role": "system", "content": prompt},
                     {"role": "user", "content": text[:2000]},
                 ],
-                "max_tokens": 220 if mode == "explain" else 90,
+                "max_tokens": 240 if mode == "paragraph" else (220 if mode == "explain" else 90),
                 "temperature": 0.25 if mode == "quick" else 0.6,
             }
         ).encode()

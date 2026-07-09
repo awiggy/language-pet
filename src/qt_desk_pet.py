@@ -169,6 +169,7 @@ class BubbleWidget(QFrame):
         titles = {
             "quick": ("速读模式", "翻译完成，可以继续阅读"),
             "explain": ("解释模式", "按需多看一层"),
+            "paragraph": ("段落解释", "先看结构，不全文翻译"),
             "system": ("系统提示", "当前状态"),
             "error": ("需要处理一下", "我先暂停这次请求"),
         }
@@ -381,6 +382,8 @@ class QtDeskPet(QObject):
             self._show_bubble(TranslationResult("system", LOADING_MESSAGE))
         elif mode == "explain":
             self._show_bubble(TranslationResult("system", "正在解释这段英文…"))
+        elif mode == "paragraph":
+            self._show_bubble(TranslationResult("system", "正在整理段落结构…"))
         threading.Thread(target=self._perform_translation, args=(text, mode), daemon=True).start()
 
     def _perform_translation(self, text: str, mode: str) -> None:
@@ -454,9 +457,15 @@ class QtDeskPet(QObject):
         if not self.current_text:
             self._show_bubble(TranslationResult("system", "还没有可解释的英文。先复制一段英文试试。"))
             return
-        logging.info("qt_explain_requested chars=%s", len(self.current_text))
+        mode = "paragraph" if self.current_word_count > AUTO_QUICK_MAX_WORDS else "explain"
+        logging.info(
+            "qt_explain_requested mode=%s chars=%s words=%s",
+            mode,
+            len(self.current_text),
+            self.current_word_count,
+        )
         self.bubble_timer.stop()
-        self._start_translation(self.current_text, "explain")
+        self._start_translation(self.current_text, mode)
 
     @staticmethod
     def _bubble_duration_ms(result: TranslationResult) -> int:
@@ -466,6 +475,8 @@ class QtDeskPet(QObject):
             return 15000 if result.text == LOADING_MESSAGE else 8000
         if result.mode == "explain":
             return 8000
+        if result.mode == "paragraph":
+            return 12000
         return 3000 if len(result.text) <= 60 else 5000
 
     def _dismiss_bubble(self) -> None:
@@ -478,7 +489,7 @@ class QtDeskPet(QObject):
         if sys.platform != "darwin" or result.mode == "system":
             return
         body = result.text.replace('"', "'")[:180]
-        subtitle = "速读翻译完成" if result.mode == "quick" else "解释结果"
+        subtitle = "速读翻译完成" if result.mode == "quick" else ("段落解释" if result.mode == "paragraph" else "解释结果")
         script = f'display notification "{body}" with title "英语助手" subtitle "{subtitle}"'
         try:
             subprocess.run(["osascript", "-e", script], check=False)
