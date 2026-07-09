@@ -1161,3 +1161,32 @@ v2 推荐主线：
 
 - 等用户确认是否由 Codex 代跑“临时错误 key”的失败测试。
 - 若通过，则把当前截图保存进 `assets/screenshots/`，更新作品集英语助手页面，并给 v1 打标签。
+
+## 2026-07-09 v1 失败链路与重启验收
+
+本轮完成：
+
+- 使用临时环境变量 `DEEPSEEK_API_KEY=invalid-for-v1-failure-test` 启动测试进程。
+- 通过 macOS 剪贴板写入英文触发翻译链路。
+- DeepSeek API 返回 `401 Authorization Required`，程序捕获异常并进入可控失败分支。
+- 日志确认显示错误气泡：
+  - `qt_translation_failed mode=quick`
+  - `qt_bubble_duration mode=error chars=29 duration_ms=12000`
+- 测试结束后停止假 key 进程，并重新用正常 `.env` 配置启动桌宠。
+- 日志确认正常进程重新启动：
+  - `qt_clipboard_backend native_pasteboard`
+  - `qt_desk_pet_start`
+  - `qt_bubble_duration mode=system ... duration_ms=8000`
+
+结论：
+
+- 网络 / API / key 失败链路通过：失败时不会崩溃，会进入错误提示气泡。
+- 重启链路通过：结束测试进程后可重新启动正常桌宠。
+- 当前 v1 功能验收剩余项主要是整理截图和作品集展示，不再需要继续改核心功能链路。
+
+下一步：
+
+1. 保存新版无边框截图素材：待机宠物、翻译中宠物、启动提示或翻译结果气泡。
+2. 更新个人作品集里的英语助手页面。
+3. 给当前版本打 `v1.0` 标签。
+4. 之后再进入 v2 功能迭代，例如解释入口、多语言方向、chat/学习模式。
