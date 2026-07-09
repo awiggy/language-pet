@@ -1190,3 +1190,40 @@ v2 推荐主线：
 2. 更新个人作品集里的英语助手页面。
 3. 给当前版本打 `v1.0` 标签。
 4. 之后再进入 v2 功能迭代，例如解释入口、多语言方向、chat/学习模式。
+
+## 2026-07-09 v1 展示素材与作品集更新
+
+本轮完成：
+
+- 补入 API 调用无效 / key 无效时的错误状态截图：
+  - `assets/screenshots/v1-error-pet.png`
+- 替换旧版带黑色窗口条的宠物截图，改成新版无边框状态：
+  - `assets/screenshots/v1-idle-pet.png`
+  - `assets/screenshots/v1-loading-pet.png`
+- 更新启动提示截图：
+  - `assets/screenshots/v1-startup-bubble.png`
+- 更新个人作品集页面：
+  - `work/portfolio/projects/english-assistant.html`
+  - `work/portfolio/index.html`
+
+展示口径：
+
+- 主展示不再使用 CSS 画的概念示意，而是改为真实 v1 截图。
+- 详情页展示四个状态：
+  1. Idle：待机状态。
+  2. Processing：复制后处理中。
+  3. Result：翻译结果气泡。
+  4. Fallback：API / 网络 / key 异常时的容错反馈。
+- 错误状态作为“容错能力”展示，不作为主视觉。
+
+验证：
+
+- 图片路径检查通过。
+- Python 语法检查通过。
+- 通过本机临时静态服务器预览作品集详情页，四张图片均加载成功。
+- 浏览器缓存导致旧图短暂残留，已通过给图片链接增加 `?v=20260709` 解决。
+
+当前结论：
+
+- v1 已经具备封版条件：核心功能链路通过、失败链路通过、重启通过、展示素材已整理。
+- 下一步可以打 `v1.0` 标签，然后进入 v2 规划。
