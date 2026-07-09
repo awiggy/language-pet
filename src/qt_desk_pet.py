@@ -26,28 +26,34 @@ from PySide6.QtWidgets import QApplication, QFrame, QLabel, QPushButton, QVBoxLa
 
 try:
     from .desk_pet_v2 import (
+        AUTO_QUICK_MAX_WORDS,
         CLIPBOARD_MISSING_MESSAGE,
         LOADING_MESSAGE,
         MAX_INPUT_CHARS,
         MIN_TRIGGER_INTERVAL_SECONDS,
+        PARAGRAPH_EXPLAIN_MAX_WORDS,
         PID_PATH,
         STARTUP_HINT,
         DeepSeekClient,
         MissingAPIKeyError,
         TranslationResult,
+        count_english_words,
         load_api_key,
     )
 except ImportError:  # direct launch: python src/qt_desk_pet.py
     from desk_pet_v2 import (
+        AUTO_QUICK_MAX_WORDS,
         CLIPBOARD_MISSING_MESSAGE,
         LOADING_MESSAGE,
         MAX_INPUT_CHARS,
         MIN_TRIGGER_INTERVAL_SECONDS,
+        PARAGRAPH_EXPLAIN_MAX_WORDS,
         PID_PATH,
         STARTUP_HINT,
         DeepSeekClient,
         MissingAPIKeyError,
         TranslationResult,
+        count_english_words,
         load_api_key,
     )
 
@@ -329,8 +335,28 @@ class QtDeskPet(QObject):
             return
         self.last_clipboard_text = candidate
         self.last_trigger_at = now
+        word_count = count_english_words(candidate)
+        logging.info("qt_clipboard_trigger chars=%s words=%s", len(candidate), word_count)
+        if word_count > PARAGRAPH_EXPLAIN_MAX_WORDS:
+            self.current_text = ""
+            self.pet.set_state("idle")
+            self._show_bubble(
+                TranslationResult(
+                    "system",
+                    f"这次复制了约 {word_count} 个英文词，已经像一篇文章了。\n为避免打断阅读和增加成本，我先不自动处理；建议分段复制。",
+                )
+            )
+            return
         self.current_text = candidate[:MAX_INPUT_CHARS]
-        logging.info("qt_clipboard_trigger chars=%s", len(self.current_text))
+        if word_count > AUTO_QUICK_MAX_WORDS:
+            self.pet.set_state("idle")
+            self._show_bubble(
+                TranslationResult(
+                    "system",
+                    f"这段约 {word_count} 个英文词，超过速读范围。\n我先不自动翻译；如果想看段落解释，可以双击我。",
+                )
+            )
+            return
         self._start_translation(self.current_text, "quick")
 
     def _start_translation(self, text: str, mode: str) -> None:

@@ -68,6 +68,8 @@ API_URL = "https://api.deepseek.com/v1/chat/completions"
 DEFAULT_MODEL = "deepseek-chat"
 MAX_INPUT_CHARS = 1200
 MIN_TRIGGER_INTERVAL_SECONDS = 1.5
+AUTO_QUICK_MAX_WORDS = 80
+PARAGRAPH_EXPLAIN_MAX_WORDS = 180
 STARTUP_HINT = "英语桌宠已启动。复制英文会自动速读翻译；双击我可解释最近复制内容，右键关闭。"
 LOADING_MESSAGE = "已读取剪贴板，正在翻译…"
 CLIPBOARD_MISSING_MESSAGE = "当前环境缺少剪贴板依赖，暂时无法自动读取复制内容。"
@@ -163,6 +165,10 @@ def _normalize_quick_line(line: str, fallback_label: str) -> str:
             canonical = "翻译" if label in ("中文翻译", "翻译", "译文") else "要点"
             return f"{canonical}：{content}" if content else f"{canonical}："
     return f"{fallback_label}：{numbered}"
+
+
+def count_english_words(text: str) -> int:
+    return len(re.findall(r"[A-Za-z]+(?:[-'][A-Za-z]+)?", text))
 
 
 def format_result_text(mode: str, text: str) -> str:
