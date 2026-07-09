@@ -164,7 +164,7 @@ class BubbleWidget(QFrame):
             QLabel { background: transparent; }
             """
         )
-        self.setMaximumWidth(370)
+        self.setMaximumWidth(520 if result.mode == "paragraph" else 370)
 
         titles = {
             "quick": ("速读模式", "翻译完成，可以继续阅读"),
@@ -184,7 +184,7 @@ class BubbleWidget(QFrame):
 
         body = self._label(result.text, "#d2d4dd", 14)
         body.setWordWrap(True)
-        body.setMinimumWidth(270)
+        body.setMinimumWidth(390 if result.mode == "paragraph" else 270)
         layout.addSpacing(5)
         layout.addWidget(body)
 
@@ -476,7 +476,7 @@ class QtDeskPet(QObject):
         if result.mode == "explain":
             return 8000
         if result.mode == "paragraph":
-            return 12000
+            return 18000
         return 3000 if len(result.text) <= 60 else 5000
 
     def _dismiss_bubble(self) -> None:

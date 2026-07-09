@@ -96,9 +96,9 @@ PARAGRAPH_PROMPT = (
     "请只返回四行："
     "1.概览：用一句话说明这段在讲什么。"
     "2.结构：用“先...再...”说明段落推进。"
-    "3.难点：挑2到4个最影响理解的词组，括号给中文。"
-    "4.关键句：挑一句最关键的英文，给极短中文解释。"
-    "总长控制在180字内，避免大段翻译。"
+    "3.难点：挑3到4个最影响理解的词组，括号给中文，不要省略。"
+    "4.关键句：挑一句最关键的英文，给一句中文解释。"
+    "总长控制在240到300字内，避免大段全文翻译，但信息要完整。"
 )
 
 
@@ -214,7 +214,7 @@ def format_result_text(mode: str, text: str) -> str:
         for line in lines:
             normalized_line = _normalize_explain_line(line)
             if normalized_line:
-                normalized.append(_clip_text(normalized_line, 86))
+                normalized.append(_clip_text(normalized_line, 220))
         return "\n\n".join(normalized[:4])
 
     return cleaned
@@ -266,7 +266,7 @@ class DeepSeekClient:
                     {"role": "system", "content": prompt},
                     {"role": "user", "content": text[:2000]},
                 ],
-                "max_tokens": 240 if mode == "paragraph" else (220 if mode == "explain" else 90),
+                "max_tokens": 340 if mode == "paragraph" else (220 if mode == "explain" else 90),
                 "temperature": 0.25 if mode == "quick" else 0.6,
             }
         ).encode()
