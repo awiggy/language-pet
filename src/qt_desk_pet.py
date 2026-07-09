@@ -22,7 +22,7 @@ except ImportError:  # pragma: no cover - non-macOS fallback
 
 from PySide6.QtCore import QObject, QPoint, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QApplication, QFrame, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QFrame, QLabel, QPushButton, QVBoxLayout, QWidget
 
 try:
     from .desk_pet_v2 import (
@@ -141,8 +141,12 @@ class PetWidget(QWidget):
 
 
 class BubbleWidget(QFrame):
+    explain_requested = Signal()
+
     def __init__(self, result: TranslationResult, has_source: bool) -> None:
         super().__init__()
+        self.result = result
+        self.has_source = has_source
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
@@ -181,6 +185,32 @@ class BubbleWidget(QFrame):
             footer = "复制新的英文会再次触发"
         elif result.mode == "error":
             footer = "可检查网络、API key 或稍后重试"
+        if result.mode == "quick" and has_source:
+            explain_button = QPushButton("再解释一下")
+            explain_button.setCursor(Qt.CursorShape.PointingHandCursor)
+            explain_button.setStyleSheet(
+                """
+                QPushButton {
+                    color: #f3f4ff;
+                    background: rgba(146, 148, 255, 0.2);
+                    border: 1px solid rgba(146, 148, 255, 0.42);
+                    border-radius: 12px;
+                    padding: 7px 12px;
+                    font-size: 12px;
+                    font-weight: 600;
+                }
+                QPushButton:hover {
+                    background: rgba(146, 148, 255, 0.32);
+                    border-color: rgba(146, 148, 255, 0.68);
+                }
+                QPushButton:pressed {
+                    background: rgba(146, 148, 255, 0.46);
+                }
+                """
+            )
+            explain_button.clicked.connect(self.explain_requested.emit)
+            layout.addSpacing(5)
+            layout.addWidget(explain_button, alignment=Qt.AlignmentFlag.AlignRight)
         if footer:
             label = self._label(footer, "#747b90", 11)
             label.setAlignment(Qt.AlignmentFlag.AlignRight)
@@ -306,6 +336,8 @@ class QtDeskPet(QObject):
         self.pet.set_state("loading")
         if mode == "quick":
             self._show_bubble(TranslationResult("system", LOADING_MESSAGE))
+        elif mode == "explain":
+            self._show_bubble(TranslationResult("system", "正在解释这段英文…"))
         threading.Thread(target=self._perform_translation, args=(text, mode), daemon=True).start()
 
     def _perform_translation(self, text: str, mode: str) -> None:
@@ -338,11 +370,14 @@ class QtDeskPet(QObject):
         return "翻译请求失败了，我先回到待机。你可以稍后再试。"
 
     def _show_demo(self) -> None:
+        if self.current_text:
+            self._request_explain()
+            return
         self.current_text = "demo"
         self._show_bubble(
             TranslationResult(
                 "quick",
-                "1. 有趣的是，香料甚至赋予地方菜肴个性。\n2. 香料塑造地方菜特色。",
+                "1. 有趣的是，香料甚至赋予地方菜肴个性。\n2. 香料塑造地方菜特色。\n\n提示：复制英文后，可点“再解释一下”或双击桌宠。",
             )
         )
 
@@ -350,6 +385,7 @@ class QtDeskPet(QObject):
         if self.bubble is not None:
             self.bubble.close()
         self.bubble = BubbleWidget(result, bool(self.current_text))
+        self.bubble.explain_requested.connect(self._request_explain)
         self.bubble.adjustSize()
 
         screen = self.app.primaryScreen().availableGeometry()
@@ -359,6 +395,8 @@ class QtDeskPet(QObject):
         self.bubble.show()
         self.bubble.raise_()
         duration_ms = self._bubble_duration_ms(result)
+        if result.mode == "quick" and self.current_text:
+            duration_ms = max(duration_ms, 6000)
         logging.info(
             "qt_bubble_duration mode=%s chars=%s duration_ms=%s",
             result.mode,
@@ -367,12 +405,22 @@ class QtDeskPet(QObject):
         )
         self.bubble_timer.start(duration_ms)
 
+    def _request_explain(self) -> None:
+        if not self.current_text:
+            self._show_bubble(TranslationResult("system", "还没有可解释的英文。先复制一段英文试试。"))
+            return
+        logging.info("qt_explain_requested chars=%s", len(self.current_text))
+        self.bubble_timer.stop()
+        self._start_translation(self.current_text, "explain")
+
     @staticmethod
     def _bubble_duration_ms(result: TranslationResult) -> int:
         if result.mode == "error":
             return 12000
         if result.mode == "system":
             return 15000 if result.text == LOADING_MESSAGE else 8000
+        if result.mode == "explain":
+            return 8000
         return 3000 if len(result.text) <= 60 else 5000
 
     def _dismiss_bubble(self) -> None:

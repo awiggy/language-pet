@@ -68,7 +68,7 @@ API_URL = "https://api.deepseek.com/v1/chat/completions"
 DEFAULT_MODEL = "deepseek-chat"
 MAX_INPUT_CHARS = 1200
 MIN_TRIGGER_INTERVAL_SECONDS = 1.5
-STARTUP_HINT = "英语桌宠已启动。复制英文会自动速读翻译；双击我可以预览气泡，右键关闭。"
+STARTUP_HINT = "英语桌宠已启动。复制英文会自动速读翻译；双击我可解释最近复制内容，右键关闭。"
 LOADING_MESSAGE = "已读取剪贴板，正在翻译…"
 CLIPBOARD_MISSING_MESSAGE = "当前环境缺少剪贴板依赖，暂时无法自动读取复制内容。"
 
