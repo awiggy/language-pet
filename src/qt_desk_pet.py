@@ -149,10 +149,11 @@ class PetWidget(QWidget):
 class BubbleWidget(QFrame):
     explain_requested = Signal()
 
-    def __init__(self, result: TranslationResult, has_source: bool) -> None:
+    def __init__(self, result: TranslationResult, has_source: bool, source_word_count: int = 0) -> None:
         super().__init__()
         self.result = result
         self.has_source = has_source
+        self.source_word_count = source_word_count
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
@@ -188,7 +189,11 @@ class BubbleWidget(QFrame):
 
         footer = ""
         if result.mode == "quick" and has_source:
-            footer = "复制新的英文会再次触发"
+            footer = (
+                "结果已压缩；双击我看段落解释"
+                if source_word_count >= 50
+                else "复制新的英文会再次触发"
+            )
         elif result.mode == "error":
             footer = "可检查网络、API key 或稍后重试"
         if result.mode == "quick" and has_source:
@@ -257,6 +262,7 @@ class QtDeskPet(QObject):
 
         self.last_clipboard_text = ""
         self.current_text = ""
+        self.current_word_count = 0
         self.last_trigger_at = 0.0
         self.result_cache: dict[tuple[str, str], TranslationResult] = {}
         self.bubble: BubbleWidget | None = None
@@ -339,6 +345,7 @@ class QtDeskPet(QObject):
         logging.info("qt_clipboard_trigger chars=%s words=%s", len(candidate), word_count)
         if word_count > PARAGRAPH_EXPLAIN_MAX_WORDS:
             self.current_text = ""
+            self.current_word_count = 0
             self.pet.set_state("idle")
             self._show_bubble(
                 TranslationResult(
@@ -348,12 +355,13 @@ class QtDeskPet(QObject):
             )
             return
         self.current_text = candidate[:MAX_INPUT_CHARS]
+        self.current_word_count = word_count
         if word_count > AUTO_QUICK_MAX_WORDS:
             self.pet.set_state("idle")
             self._show_bubble(
                 TranslationResult(
                     "system",
-                    f"这段约 {word_count} 个英文词，超过速读范围。\n我先不自动翻译；如果想看段落解释，可以双击我。",
+                    f"这段约 {word_count} 个英文词，超过速读范围。\n我先不自动翻译。双击我，可以看段落解释。",
                 )
             )
             return
@@ -421,7 +429,7 @@ class QtDeskPet(QObject):
     def _show_bubble(self, result: TranslationResult) -> None:
         if self.bubble is not None:
             self.bubble.close()
-        self.bubble = BubbleWidget(result, bool(self.current_text))
+        self.bubble = BubbleWidget(result, bool(self.current_text), self.current_word_count)
         self.bubble.explain_requested.connect(self._request_explain)
         self.bubble.adjustSize()
 
