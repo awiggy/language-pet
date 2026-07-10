@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import logging
 import os
-import re
 import signal
 import subprocess
 import sys
@@ -22,7 +21,7 @@ except ImportError:  # pragma: no cover - non-macOS fallback
     NSPasteboardTypeString = None
 
 from PySide6.QtCore import QObject, QPoint, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPainterPath, QPen, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -51,6 +50,7 @@ try:
         TranslationResult,
         count_english_words,
         load_api_key,
+        split_article_paragraphs,
     )
 except ImportError:  # direct launch: python src/qt_desk_pet.py
     from desk_pet_v2 import (
@@ -68,12 +68,18 @@ except ImportError:  # direct launch: python src/qt_desk_pet.py
         TranslationResult,
         count_english_words,
         load_api_key,
+        split_article_paragraphs,
     )
 
 
 class TranslationBridge(QObject):
     succeeded = Signal(object)
     failed = Signal(str)
+
+
+class ArticleOverviewBridge(QObject):
+    succeeded = Signal(str, str)
+    failed = Signal(str, str)
 
 
 class PetWidget(QWidget):
@@ -322,6 +328,7 @@ class BubbleWidget(QFrame):
 
 class ArticlePanel(QWidget):
     closed = Signal()
+    overview_requested = Signal()
 
     def __init__(self, source_text: str, word_count: int) -> None:
         super().__init__()
@@ -340,10 +347,8 @@ class ArticlePanel(QWidget):
         header.setSpacing(10)
         title = QLabel("文章模式")
         title.setObjectName("articleTitle")
-        paragraph_count = len(
-            [part for part in re.split(r"\n\s*\n", source_text) if part.strip()]
-        )
-        meta = QLabel(f"约 {word_count} 个英文词 · {max(1, paragraph_count)} 个自然段")
+        paragraph_count = len(split_article_paragraphs(source_text))
+        meta = QLabel(f"约 {word_count} 个英文词 · {max(1, paragraph_count)} 个内容段")
         meta.setObjectName("articleMeta")
         close_button = QPushButton("关闭")
         close_button.clicked.connect(self.close)
@@ -353,19 +358,26 @@ class ArticlePanel(QWidget):
         header.addWidget(close_button)
         root.addLayout(header)
 
-        tabs = QTabWidget()
-        tabs.setDocumentMode(True)
-        tabs.addTab(
-            self._page(
-                "文章已经载入。\n\n"
-                "这一版先用于确认窗口大小、位置、滚动和内容切换是否舒服。"
-                "概览生成会在面板交互确认后接入，并且只在你主动打开文章模式时调用。\n\n"
-                "你现在可以切到“原文”查看完整复制内容。"
-            ),
-            "概览",
+        self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
+
+        overview_page = QWidget()
+        overview_layout = QVBoxLayout(overview_page)
+        overview_layout.setContentsMargins(0, 0, 0, 0)
+        overview_layout.setSpacing(8)
+        self.overview_text = self._page("正在准备文章概览…")
+        self.overview_retry_button = QPushButton("重新生成概览")
+        self.overview_retry_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.overview_retry_button.clicked.connect(self.overview_requested.emit)
+        self.overview_retry_button.hide()
+        overview_layout.addWidget(self.overview_text, 1)
+        overview_layout.addWidget(
+            self.overview_retry_button,
+            alignment=Qt.AlignmentFlag.AlignRight,
         )
-        tabs.addTab(self._page(source_text), "原文")
-        tabs.addTab(
+        self.tabs.addTab(overview_page, "概览")
+        self.tabs.addTab(self._page(source_text), "原文")
+        self.tabs.addTab(
             self._page(
                 "完整翻译尚未接入。\n\n"
                 "下一步会按自然段翻译，并在这个页面中按原文顺序展示；"
@@ -373,7 +385,7 @@ class ArticlePanel(QWidget):
             ),
             "翻译",
         )
-        tabs.addTab(
+        self.tabs.addTab(
             self._page(
                 "难点分析尚未接入。\n\n"
                 "下一步会提取真正影响理解的短语、关键句和段落关系，"
@@ -381,7 +393,7 @@ class ArticlePanel(QWidget):
             ),
             "难点",
         )
-        root.addWidget(tabs, 1)
+        root.addWidget(self.tabs, 1)
         self._apply_system_theme()
         style_hints = QApplication.styleHints()
         style_hints.colorSchemeChanged.connect(self._theme_changed)
@@ -500,6 +512,25 @@ class ArticlePanel(QWidget):
         page.setPlainText(text)
         return page
 
+    def set_overview_loading(self) -> None:
+        self.tabs.setCurrentIndex(0)
+        self.overview_text.setPlainText(
+            "正在生成文章概览…\n\n"
+            "这次只请求主旨、结构和重点，不会同时生成完整翻译或难点分析。"
+        )
+        self.overview_retry_button.hide()
+
+    def set_overview_result(self, text: str) -> None:
+        self.overview_text.setPlainText(text)
+        self.overview_text.moveCursor(QTextCursor.MoveOperation.Start)
+        self.overview_retry_button.hide()
+
+    def set_overview_error(self, message: str) -> None:
+        self.overview_text.setPlainText(
+            f"概览生成失败。\n\n{message}\n\n原文仍然保留，你可以查看原文或稍后重新生成。"
+        )
+        self.overview_retry_button.show()
+
     def closeEvent(self, event) -> None:
         self.closed.emit()
         super().closeEvent(event)
@@ -514,6 +545,9 @@ class QtDeskPet(QObject):
         self.bridge = TranslationBridge()
         self.bridge.succeeded.connect(self._translation_succeeded)
         self.bridge.failed.connect(self._translation_failed)
+        self.article_bridge = ArticleOverviewBridge()
+        self.article_bridge.succeeded.connect(self._article_overview_succeeded)
+        self.article_bridge.failed.connect(self._article_overview_failed)
 
         self.last_clipboard_text = ""
         self.current_text = ""
@@ -669,6 +703,70 @@ class QtDeskPet(QObject):
             logging.exception("qt_translation_failed mode=%s", mode)
             self.bridge.failed.emit(self._friendly_error_text(exc))
 
+    def _start_article_overview(self) -> None:
+        if self.article_panel is None or not self.current_article_text:
+            return
+
+        source_text = self.current_article_text
+        cached_result = self.result_cache.get(("article_overview", source_text))
+        if cached_result is not None:
+            logging.info("qt_cache_hit mode=article_overview chars=%s", len(source_text))
+            self.pet.set_state("idle")
+            self.article_panel.set_overview_result(cached_result.text)
+            return
+
+        self.article_panel.set_overview_loading()
+        self.pet.set_state("loading")
+        logging.info(
+            "qt_article_overview_requested chars=%s words=%s",
+            len(source_text),
+            self.current_article_word_count,
+        )
+        threading.Thread(
+            target=self._perform_article_overview,
+            args=(source_text,),
+            daemon=True,
+        ).start()
+
+    def _perform_article_overview(self, source_text: str) -> None:
+        try:
+            result = self.client.translate(source_text, "article_overview")
+            self.result_cache[("article_overview", source_text)] = result
+            self.article_bridge.succeeded.emit(source_text, result.text)
+        except Exception as exc:
+            logging.exception("qt_translation_failed mode=article_overview")
+            self.article_bridge.failed.emit(
+                source_text,
+                self._friendly_error_text(exc),
+            )
+
+    def _article_overview_succeeded(self, source_text: str, result_text: str) -> None:
+        if source_text != self.current_article_text or self.article_panel is None:
+            logging.info("qt_article_overview_stale_result_ignored chars=%s", len(source_text))
+            return
+        self.pet.set_state("idle")
+        self.article_panel.set_overview_result(result_text)
+        logging.info("qt_article_overview_success chars=%s", len(result_text))
+
+    def _article_overview_failed(self, source_text: str, message: str) -> None:
+        if source_text != self.current_article_text or self.article_panel is None:
+            logging.info("qt_article_overview_stale_error_ignored chars=%s", len(source_text))
+            return
+        self.pet.set_state("error")
+        self.article_panel.set_overview_error(message)
+        QTimer.singleShot(
+            5000,
+            lambda: self._restore_article_pet_after_error(source_text),
+        )
+
+    def _restore_article_pet_after_error(self, source_text: str) -> None:
+        if (
+            source_text == self.current_article_text
+            and self.article_panel is not None
+            and self.pet.state == "error"
+        ):
+            self.pet.set_state("idle")
+
     def _translation_succeeded(self, result: TranslationResult) -> None:
         logging.info("qt_translation_success mode=%s text=%r", result.mode, result.text[:120])
         self.pet.set_state("idle")
@@ -775,6 +873,7 @@ class QtDeskPet(QObject):
 
         self.article_panel = ArticlePanel(source_text, word_count)
         self.article_panel.closed.connect(self._article_panel_closed)
+        self.article_panel.overview_requested.connect(self._start_article_overview)
         screen = self.app.primaryScreen().availableGeometry()
         x = max(screen.left() + 24, screen.right() - self.article_panel.width() - 24)
         y = screen.top() + 48
@@ -788,11 +887,13 @@ class QtDeskPet(QObject):
             len(source_text),
             word_count,
         )
+        self._start_article_overview()
 
     def _article_panel_closed(self) -> None:
         self.article_panel = None
         self.current_article_text = ""
         self.current_article_word_count = 0
+        self.pet.set_state("idle")
         logging.info("qt_article_panel_closed")
 
     @staticmethod

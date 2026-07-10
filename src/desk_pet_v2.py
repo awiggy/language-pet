@@ -110,6 +110,17 @@ FULL_TRANSLATION_PROMPT = (
     "只输出中文译文，不要加“翻译”标题，也不要附加难点、例句或说明。"
 )
 
+ARTICLE_OVERVIEW_PROMPT = (
+    "你是帮助用户快速判断一篇英文文章是否值得深入阅读的中文阅读助手。"
+    "只依据用户提供的原文，不添加原文没有的评价、事实或建议。"
+    "不要逐段翻译，也不要解释单词。"
+    "请严格按以下结构返回："
+    "主旨：用2到3句话说明文章核心内容。"
+    "结构：用一小段说明文章如何从开头推进到结尾。"
+    "重点：列出3到5条最重要的信息，每条单独一行并以“- ”开头。"
+    "总长度控制在250到400个中文字符，确保信息完整但便于速读。"
+)
+
 
 class MissingAPIKeyError(RuntimeError):
     """Raised when no API key is available in the environment."""
@@ -233,6 +244,80 @@ def count_english_words(text: str) -> int:
     return len(re.findall(r"[A-Za-z]+(?:[-'][A-Za-z]+)?", text))
 
 
+def _split_long_article_block(block: str, max_chars: int) -> list[str]:
+    sentences = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"'])", block.strip())
+    chunks: list[str] = []
+    current = ""
+
+    for sentence in sentences:
+        sentence = sentence.strip()
+        if not sentence:
+            continue
+        candidate = f"{current} {sentence}".strip() if current else sentence
+        if len(candidate) <= max_chars:
+            current = candidate
+            continue
+        if current:
+            chunks.append(current)
+            current = ""
+        if len(sentence) <= max_chars:
+            current = sentence
+            continue
+
+        words = sentence.split()
+        piece = ""
+        for word in words:
+            if len(word) > max_chars:
+                if piece:
+                    chunks.append(piece)
+                    piece = ""
+                chunks.extend(
+                    word[index : index + max_chars]
+                    for index in range(0, len(word), max_chars)
+                )
+                continue
+            candidate = f"{piece} {word}".strip() if piece else word
+            if len(candidate) > max_chars and piece:
+                chunks.append(piece)
+                piece = word
+            else:
+                piece = candidate
+        if piece:
+            current = piece
+
+    if current:
+        chunks.append(current)
+    return chunks
+
+
+def split_article_paragraphs(text: str, max_chars: int = 1800) -> list[str]:
+    """Split copied article text while preserving paragraphs and sentence boundaries."""
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not normalized:
+        return []
+
+    blocks = [
+        re.sub(r"[ \t]*\n[ \t]*", " ", block).strip()
+        for block in re.split(r"\n\s*\n+", normalized)
+        if block.strip()
+    ]
+    paragraphs: list[str] = []
+    for block in blocks:
+        if len(block) <= max_chars:
+            paragraphs.append(block)
+        else:
+            paragraphs.extend(_split_long_article_block(block, max_chars))
+    return paragraphs
+
+
+def prepare_article_overview_text(text: str) -> str:
+    paragraphs = split_article_paragraphs(text)
+    return "\n\n".join(
+        f"[内容段 {index}]\n{paragraph}"
+        for index, paragraph in enumerate(paragraphs, start=1)
+    )
+
+
 def format_result_text(mode: str, text: str) -> str:
     cleaned = text.strip()
     if not cleaned:
@@ -304,17 +389,30 @@ class DeepSeekClient:
             "explain": EXPLAIN_PROMPT,
             "paragraph": PARAGRAPH_PROMPT,
             "full": FULL_TRANSLATION_PROMPT,
+            "article_overview": ARTICLE_OVERVIEW_PROMPT,
         }
         prompt = prompts.get(mode, QUICK_PROMPT)
+        input_limit = ARTICLE_INPUT_MAX_CHARS + 2000 if mode == "article_overview" else 2000
+        if mode == "article_overview":
+            user_content = prepare_article_overview_text(text)[:input_limit]
+        else:
+            user_content = text[:input_limit]
+        max_tokens = {
+            "quick": 90,
+            "explain": 220,
+            "paragraph": 340,
+            "full": 700,
+            "article_overview": 500,
+        }.get(mode, 90)
         payload = json.dumps(
             {
                 "model": self.model,
                 "messages": [
                     {"role": "system", "content": prompt},
-                    {"role": "user", "content": text[:2000]},
+                    {"role": "user", "content": user_content},
                 ],
-                "max_tokens": 700 if mode == "full" else (340 if mode == "paragraph" else (220 if mode == "explain" else 90)),
-                "temperature": 0.2 if mode in ("quick", "full") else 0.6,
+                "max_tokens": max_tokens,
+                "temperature": 0.35 if mode == "article_overview" else (0.2 if mode in ("quick", "full") else 0.6),
             }
         ).encode()
 
@@ -322,7 +420,8 @@ class DeepSeekClient:
         request.add_header("Content-Type", "application/json")
         request.add_header("Authorization", f"Bearer {self.api_key}")
 
-        with urllib.request.urlopen(request, timeout=12) as response:
+        timeout_seconds = 25 if mode == "article_overview" else 12
+        with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
             body = json.loads(response.read())
             content = body["choices"][0]["message"]["content"]
             return TranslationResult(mode=mode, text=format_result_text(mode, content))

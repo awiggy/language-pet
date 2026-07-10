@@ -3,6 +3,7 @@
 Usage:
     python demo_cli.py --mode quick --text "Interestingly, spices even give personality..."
     python demo_cli.py --mode explain
+    python demo_cli.py --mode article_overview < article.txt
 """
 
 from __future__ import annotations
@@ -14,12 +15,12 @@ from desk_pet_v2 import DeepSeekClient, load_api_key
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="桌宠式英语助手 v2 本地 demo")
+    parser = argparse.ArgumentParser(description="桌宠式英语助手本地 demo")
     parser.add_argument(
         "--mode",
-        choices=("quick", "explain"),
+        choices=("quick", "explain", "paragraph", "full", "article_overview"),
         default="quick",
-        help="选择返回模式：quick 或 explain",
+        help="选择 quick / explain / paragraph / full / article_overview",
     )
     parser.add_argument(
         "--text",
