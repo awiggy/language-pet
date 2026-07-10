@@ -114,10 +114,14 @@ ARTICLE_OVERVIEW_PROMPT = (
     "你是帮助用户快速判断一篇英文文章是否值得深入阅读的中文阅读助手。"
     "只依据用户提供的原文，不添加原文没有的评价、事实或建议。"
     "不要逐段翻译，也不要解释单词。"
-    "请严格按以下结构返回："
-    "主旨：用2到3句话说明文章核心内容。"
-    "结构：用一小段说明文章如何从开头推进到结尾。"
-    "重点：列出3到5条最重要的信息，每条单独一行并以“- ”开头。"
+    "请严格按以下格式返回，不要把三个标题挤在同一段：\n"
+    "主旨：用2到3句话说明文章核心内容。\n\n"
+    "结构：用一小段说明文章如何从开头推进到结尾。\n\n"
+    "重点：\n"
+    "- 第一条重要信息\n"
+    "- 第二条重要信息\n"
+    "- 继续列到3至5条，每条必须单独一行。\n"
+    "重点应覆盖不同的重要事实或结论，不要重复主旨原话，不要把多个重点合并成一个长句。"
     "总长度控制在250到400个中文字符，确保信息完整但便于速读。"
 )
 
@@ -325,6 +329,64 @@ def prepare_article_overview_text(text: str) -> str:
     )
 
 
+def format_article_overview_text(text: str) -> str:
+    """Normalize inline or multiline model output into readable Markdown sections."""
+    cleaned = re.sub(r"(?m)^\s*#{1,6}\s*", "", text.strip())
+    aliases = {
+        "文章主旨": "主旨",
+        "核心内容": "主旨",
+        "概览": "主旨",
+        "主旨": "主旨",
+        "文章结构": "结构",
+        "行文结构": "结构",
+        "结构": "结构",
+        "重点信息": "重点",
+        "关键点": "重点",
+        "重点": "重点",
+    }
+    alias_pattern = "|".join(
+        re.escape(alias) for alias in sorted(aliases, key=len, reverse=True)
+    )
+    label_pattern = re.compile(
+        rf"(?:^|[ \t\n])(?:\d+[\.、][ \t]*)?({alias_pattern})"
+        rf"(?:[ \t]*[：:][ \t]*|[ \t]*\n+)"
+    )
+    matches = list(label_pattern.finditer(cleaned))
+    if not matches:
+        return f"### 文章概览\n\n{cleaned}"
+
+    sections: dict[str, str] = {}
+    for index, match in enumerate(matches):
+        label = aliases[match.group(1)]
+        start = match.end()
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(cleaned)
+        content = cleaned[start:end].strip()
+        if content:
+            sections[label] = content
+
+    rendered: list[str] = []
+    for label in ("主旨", "结构"):
+        content = sections.get(label, "").strip()
+        if content:
+            rendered.append(f"### {label}\n\n{content}")
+
+    points_content = sections.get("重点", "").strip()
+    if points_content:
+        raw_points = re.split(
+            r"(?:^|\n|\s)[-•·]\s+|(?:^|\n)\s*\d+[\.、]\s+",
+            points_content,
+        )
+        points = [point.strip(" \n-•·") for point in raw_points if point.strip(" \n-•·")]
+        if len(points) <= 1 and points_content.count("；") >= 2:
+            points = [point.strip() for point in points_content.split("；") if point.strip()]
+        if points:
+            rendered.append(
+                "### 重点\n\n" + "\n".join(f"- {point}" for point in points[:5])
+            )
+
+    return "\n\n".join(rendered) if rendered else f"### 文章概览\n\n{cleaned}"
+
+
 def format_result_text(mode: str, text: str) -> str:
     cleaned = text.strip()
     if not cleaned:
@@ -351,6 +413,9 @@ def format_result_text(mode: str, text: str) -> str:
 
     if mode == "paragraph":
         return _format_paragraph_sections(lines)
+
+    if mode == "article_overview":
+        return format_article_overview_text(cleaned)
 
     if mode == "full":
         return cleaned

@@ -541,7 +541,7 @@ class ArticlePanel(QWidget):
         self.overview_retry_button.hide()
 
     def set_overview_result(self, text: str) -> None:
-        self.overview_text.setPlainText(text)
+        self.overview_text.setMarkdown(text)
         self.overview_text.moveCursor(QTextCursor.MoveOperation.Start)
         self.overview_retry_button.hide()
 
