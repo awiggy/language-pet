@@ -20,6 +20,7 @@ def parse_args() -> argparse.Namespace:
         "--mode",
         choices=(
             "quick",
+            "quick_zh_en",
             "explain",
             "paragraph",
             "full",
@@ -28,11 +29,11 @@ def parse_args() -> argparse.Namespace:
             "article_difficulty",
         ),
         default="quick",
-        help="选择 quick / explain / paragraph / full / article_overview / article_translation / article_difficulty",
+        help="选择 quick / quick_zh_en / explain / paragraph / full / article_overview / article_translation / article_difficulty",
     )
     parser.add_argument(
         "--text",
-        help="直接传入要翻译的英文；如果不传，就从标准输入读取",
+        help="直接传入要翻译的中文或英文；如果不传，就从标准输入读取",
     )
     return parser.parse_args()
 
@@ -45,7 +46,7 @@ def load_text(args: argparse.Namespace) -> str:
     if incoming:
         return incoming
 
-    raise SystemExit("请通过 --text 或标准输入提供英文内容。")
+    raise SystemExit("请通过 --text 或标准输入提供中文或英文内容。")
 
 
 def main() -> None:

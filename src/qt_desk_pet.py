@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
 try:
     from .desk_pet_v2 import (
         ARTICLE_INPUT_MAX_CHARS,
+        AUTO_QUICK_MAX_CJK_CHARS,
         AUTO_QUICK_MAX_WORDS,
         CLIPBOARD_MISSING_MESSAGE,
         LOADING_MESSAGE,
@@ -49,13 +50,16 @@ try:
         DeepSeekClient,
         MissingAPIKeyError,
         TranslationResult,
+        count_cjk_characters,
         count_english_words,
+        detect_text_language,
         load_api_key,
         split_article_paragraphs,
     )
 except ImportError:  # direct launch: python src/qt_desk_pet.py
     from desk_pet_v2 import (
         ARTICLE_INPUT_MAX_CHARS,
+        AUTO_QUICK_MAX_CJK_CHARS,
         AUTO_QUICK_MAX_WORDS,
         CLIPBOARD_MISSING_MESSAGE,
         LOADING_MESSAGE,
@@ -67,7 +71,9 @@ except ImportError:  # direct launch: python src/qt_desk_pet.py
         DeepSeekClient,
         MissingAPIKeyError,
         TranslationResult,
+        count_cjk_characters,
         count_english_words,
+        detect_text_language,
         load_api_key,
         split_article_paragraphs,
     )
@@ -390,10 +396,15 @@ class BubbleWidget(QFrame):
             QLabel { background: transparent; }
             """
         )
-        self.setMaximumWidth(560 if result.mode == "full" else (520 if result.mode == "paragraph" else 370))
+        self.setMaximumWidth(
+            560
+            if result.mode == "full"
+            else (520 if result.mode == "paragraph" else (470 if result.mode == "quick_zh_en" else 370))
+        )
 
         titles = {
             "quick": ("速读模式", "翻译完成，可以继续阅读"),
+            "quick_zh_en": ("中译英速读", "英文表达已经生成"),
             "explain": ("解释模式", "按需多看一层"),
             "paragraph": ("段落解释", "先看结构，不全文翻译"),
             "full": ("完整翻译", "全部原文的中文意思"),
@@ -412,7 +423,11 @@ class BubbleWidget(QFrame):
 
         body = self._label(result.text, "#d2d4dd", 14)
         body.setWordWrap(True)
-        body.setMinimumWidth(420 if result.mode == "full" else (390 if result.mode == "paragraph" else 270))
+        body.setMinimumWidth(
+            420
+            if result.mode == "full"
+            else (390 if result.mode == "paragraph" else (350 if result.mode == "quick_zh_en" else 270))
+        )
         layout.addSpacing(5)
         layout.addWidget(body)
 
@@ -423,6 +438,8 @@ class BubbleWidget(QFrame):
                 if source_word_count >= 50
                 else "复制新的英文会再次触发"
             )
+        elif result.mode == "quick_zh_en" and has_source:
+            footer = "复制新的中文或英文会再次触发"
         elif result.mode == "error":
             footer = "可检查网络、API key 或稍后重试"
         if result.mode == "quick" and has_source:
@@ -846,6 +863,7 @@ class QtDeskPet(QObject):
 
         self.last_clipboard_text = ""
         self.current_text = ""
+        self.current_source_language = ""
         self.current_word_count = 0
         self.current_article_text = ""
         self.current_article_word_count = 0
@@ -917,11 +935,10 @@ class QtDeskPet(QObject):
     def _handle_clipboard_text(self, candidate: str) -> None:
         candidate = candidate.strip()
 
-        if not (
-            candidate
-            and len(candidate) > 3
-            and any("a" <= ch.lower() <= "z" for ch in candidate)
-        ):
+        if not candidate:
+            return
+        source_language = detect_text_language(candidate)
+        if source_language == "unknown":
             return
 
         self.pet.note_activity("clipboard")
@@ -930,8 +947,39 @@ class QtDeskPet(QObject):
             return
         self.last_clipboard_text = candidate
         self.last_trigger_at = now
+        if source_language == "zh":
+            cjk_count = count_cjk_characters(candidate)
+            self.current_text = candidate[:MAX_INPUT_CHARS]
+            self.current_source_language = "zh"
+            self.current_word_count = cjk_count
+            if self.article_panel is None:
+                self.current_article_text = ""
+                self.current_article_word_count = 0
+            logging.info(
+                "qt_clipboard_trigger language=zh chars=%s cjk_chars=%s",
+                len(candidate),
+                cjk_count,
+            )
+            if cjk_count > AUTO_QUICK_MAX_CJK_CHARS:
+                self.pet.set_state("loading" if self.active_operations else "idle")
+                self._show_bubble(
+                    TranslationResult(
+                        "system",
+                        f"这段约 {cjk_count} 个中文字符，超过当前中译英速读范围。\n"
+                        "v3.2-A 先不自动调用；可以分成较短段落复制。",
+                    )
+                )
+                return
+            self._start_translation(self.current_text, "quick_zh_en")
+            return
+
         word_count = count_english_words(candidate)
-        logging.info("qt_clipboard_trigger chars=%s words=%s", len(candidate), word_count)
+        self.current_source_language = "en"
+        logging.info(
+            "qt_clipboard_trigger language=en chars=%s words=%s",
+            len(candidate),
+            word_count,
+        )
         if word_count > PARAGRAPH_EXPLAIN_MAX_WORDS:
             if self.article_panel is not None:
                 self.article_panel.close()
@@ -1012,7 +1060,7 @@ class QtDeskPet(QObject):
 
         if not self._begin_operation(mode, text):
             return
-        if mode == "quick":
+        if mode in ("quick", "quick_zh_en"):
             self._show_bubble(TranslationResult("system", LOADING_MESSAGE))
         elif mode == "explain":
             self._show_bubble(TranslationResult("system", "正在解释这段英文…"))
@@ -1353,7 +1401,7 @@ class QtDeskPet(QObject):
         self.bubble.show()
         self.bubble.raise_()
         duration_ms = self._bubble_duration_ms(result)
-        if result.mode == "quick" and self.current_text:
+        if result.mode in ("quick", "quick_zh_en") and self.current_text:
             duration_ms = max(duration_ms, 6000)
         logging.info(
             "qt_bubble_duration mode=%s chars=%s duration_ms=%s",
@@ -1366,6 +1414,14 @@ class QtDeskPet(QObject):
     def _request_explain(self) -> None:
         if not self.current_text:
             self._show_bubble(TranslationResult("system", "还没有可解释的英文。先复制一段英文试试。"))
+            return
+        if self.current_source_language == "zh":
+            self._show_bubble(
+                TranslationResult(
+                    "system",
+                    "当前中译英第一版先提供速读结果。中文表达解释和改写会在后续小版本补充。",
+                )
+            )
             return
         mode = "paragraph" if self.current_word_count > AUTO_QUICK_MAX_WORDS else "explain"
         logging.info(
@@ -1380,6 +1436,14 @@ class QtDeskPet(QObject):
     def _request_full_translation(self) -> None:
         if not self.current_text:
             self._show_bubble(TranslationResult("system", "还没有可以翻译的原文。先复制一段英文试试。"))
+            return
+        if self.current_source_language == "zh":
+            self._show_bubble(
+                TranslationResult(
+                    "system",
+                    "当前中译英第一版只处理短文本，较长中文内容请先分段复制。",
+                )
+            )
             return
         logging.info(
             "qt_full_translation_requested chars=%s words=%s",
@@ -1451,6 +1515,8 @@ class QtDeskPet(QObject):
             return 25000
         if result.mode == "article_offer":
             return 15000
+        if result.mode == "quick_zh_en":
+            return 6000 if len(result.text) <= 120 else 8000
         return 3000 if len(result.text) <= 60 else 5000
 
     def _dismiss_bubble(self) -> None:
@@ -1465,10 +1531,11 @@ class QtDeskPet(QObject):
         body = result.text.replace('"', "'")[:180]
         subtitle = {
             "quick": "速读翻译完成",
+            "quick_zh_en": "中译英完成",
             "paragraph": "段落解释",
             "full": "完整翻译",
         }.get(result.mode, "解释结果")
-        script = f'display notification "{body}" with title "英语助手" subtitle "{subtitle}"'
+        script = f'display notification "{body}" with title "语言桌宠" subtitle "{subtitle}"'
         try:
             subprocess.run(["osascript", "-e", script], check=False)
         except Exception:

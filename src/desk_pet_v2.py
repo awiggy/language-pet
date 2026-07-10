@@ -71,7 +71,8 @@ ARTICLE_INPUT_MAX_CHARS = 12000
 MIN_TRIGGER_INTERVAL_SECONDS = 1.5
 AUTO_QUICK_MAX_WORDS = 80
 PARAGRAPH_EXPLAIN_MAX_WORDS = 180
-STARTUP_HINT = "英语桌宠已启动。复制英文会自动速读翻译；双击我可解释最近复制内容，右键关闭。"
+AUTO_QUICK_MAX_CJK_CHARS = 120
+STARTUP_HINT = "语言桌宠已启动。复制英文或中文会自动识别并速读翻译；英文可双击解释，右键关闭。"
 LOADING_MESSAGE = "已读取剪贴板，正在翻译…"
 CLIPBOARD_MISSING_MESSAGE = "当前环境缺少剪贴板依赖，暂时无法自动读取复制内容。"
 
@@ -82,6 +83,16 @@ QUICK_PROMPT = (
     "只返回两行：翻译：... 要点：..."
     "不要解释词汇，不要例句，不要背景展开。"
     "总长尽量控制在50到80个中文字符，最多不要超过90字。"
+)
+
+QUICK_ZH_EN_PROMPT = (
+    "你是简洁、自然的中译英表达助手。"
+    "用户希望快速把中文转换成可直接使用的英文，不需要展开学习课程。"
+    "只返回两行：英文：... 表达提示：..."
+    "第一行忠实保留原意、语气、专有名词和数字，英文表达自然。"
+    "第二行只用中文提示一个最重要的语气或用词选择。"
+    "不要提供多个版本，不要例句，不要背景扩展。"
+    "短句保持简洁；较长内容也不要总结或删减。"
 )
 
 EXPLAIN_PROMPT = (
@@ -227,6 +238,22 @@ def _normalize_quick_line(line: str, fallback_label: str) -> str:
     return f"{fallback_label}：{numbered}"
 
 
+def _normalize_zh_en_quick_line(line: str, fallback_label: str) -> str:
+    numbered = re.sub(r"^\s*[1-2][\.\、]\s*", "", line).strip()
+    label_map = (
+        ("英文", ("英文翻译", "英文", "English translation", "English")),
+        ("表达提示", ("表达提示", "提示", "说明", "Note")),
+    )
+    for canonical, aliases in label_map:
+        for alias in aliases:
+            if numbered.lower().startswith(f"{alias.lower()}：") or numbered.lower().startswith(
+                f"{alias.lower()}:"
+            ):
+                content = numbered[len(alias) + 1 :].strip()
+                return f"{canonical}：{content}" if content else f"{canonical}："
+    return f"{fallback_label}：{numbered}"
+
+
 def _format_paragraph_sections(lines: list[str]) -> str:
     """Collect paragraph output by section, including wrapped bullet lines."""
     expected_labels = ("概览", "结构", "难点", "关键句")
@@ -268,6 +295,23 @@ def _format_paragraph_sections(lines: list[str]) -> str:
 
 def count_english_words(text: str) -> int:
     return len(re.findall(r"[A-Za-z]+(?:[-'][A-Za-z]+)?", text))
+
+
+def count_cjk_characters(text: str) -> int:
+    return len(re.findall(r"[\u3400-\u4dbf\u4e00-\u9fff]", text))
+
+
+def detect_text_language(text: str) -> str:
+    """Detect the v3.2-A source route: Chinese, Latin/English, or unsupported."""
+    if re.search(r"[\u3040-\u30ff\uac00-\ud7af]", text):
+        return "unknown"
+    cjk_count = count_cjk_characters(text)
+    latin_word_count = count_english_words(text)
+    if cjk_count and cjk_count >= latin_word_count:
+        return "zh"
+    if latin_word_count:
+        return "en"
+    return "unknown"
 
 
 def _split_long_article_block(block: str, max_chars: int) -> list[str]:
@@ -476,6 +520,18 @@ def format_result_text(mode: str, text: str) -> str:
             return "\n".join([first, second])
         return first
 
+    if mode == "quick_zh_en":
+        quick_lines = list(lines)
+        if len(quick_lines) == 1:
+            marker = re.search(r"\s+(?=(?:表达提示|提示|Note)\s*[:：])", quick_lines[0])
+            if marker:
+                quick_lines = [quick_lines[0][: marker.start()], quick_lines[0][marker.end() :]]
+        first = _clip_text(_normalize_zh_en_quick_line(quick_lines[0], "英文"), 420)
+        if len(quick_lines) >= 2:
+            second = _clip_text(_normalize_zh_en_quick_line(quick_lines[1], "表达提示"), 80)
+            return "\n".join([first, second])
+        return first
+
     if mode == "explain":
         normalized: list[str] = []
         for line in lines:
@@ -534,6 +590,7 @@ class DeepSeekClient:
     def translate(self, text: str, mode: str) -> TranslationResult:
         prompts = {
             "quick": QUICK_PROMPT,
+            "quick_zh_en": QUICK_ZH_EN_PROMPT,
             "explain": EXPLAIN_PROMPT,
             "paragraph": PARAGRAPH_PROMPT,
             "full": FULL_TRANSLATION_PROMPT,
@@ -554,6 +611,7 @@ class DeepSeekClient:
             user_content = text[:input_limit]
         max_tokens = {
             "quick": 90,
+            "quick_zh_en": 220,
             "explain": 220,
             "paragraph": 340,
             "full": 700,
@@ -569,7 +627,7 @@ class DeepSeekClient:
                     {"role": "user", "content": user_content},
                 ],
                 "max_tokens": max_tokens,
-                "temperature": 0.3 if mode == "article_difficulty" else (0.2 if mode in ("quick", "full", "article_translation") else (0.35 if mode == "article_overview" else 0.6)),
+                "temperature": 0.3 if mode == "article_difficulty" else (0.2 if mode in ("quick", "quick_zh_en", "full", "article_translation") else (0.35 if mode == "article_overview" else 0.6)),
             }
         ).encode()
 

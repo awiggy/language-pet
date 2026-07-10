@@ -19,6 +19,7 @@
 
 - 环境变量读取 `DEEPSEEK_API_KEY`
 - `quick / explain` 双模式骨架
+- `quick_zh_en` 中文转英文速读
 - 默认速读翻译
 - 气泡里的“解释”按钮
 - 本地命令行 demo 入口
@@ -29,6 +30,7 @@
 
 ```bash
 python src/demo_cli.py --mode quick --text "Interestingly, spices even give personality to local cuisines."
+python src/demo_cli.py --mode quick_zh_en --text "我想明天早点完成这件事。"
 python src/demo_cli.py --mode explain --text "Interestingly, spices even give personality to local cuisines."
 ```
 
