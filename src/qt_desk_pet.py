@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -22,10 +23,21 @@ except ImportError:  # pragma: no cover - non-macOS fallback
 
 from PySide6.QtCore import QObject, QPoint, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QApplication, QFrame, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QTabWidget,
+    QTextEdit,
+    QVBoxLayout,
+    QWidget,
+)
 
 try:
     from .desk_pet_v2 import (
+        ARTICLE_INPUT_MAX_CHARS,
         AUTO_QUICK_MAX_WORDS,
         CLIPBOARD_MISSING_MESSAGE,
         LOADING_MESSAGE,
@@ -42,6 +54,7 @@ try:
     )
 except ImportError:  # direct launch: python src/qt_desk_pet.py
     from desk_pet_v2 import (
+        ARTICLE_INPUT_MAX_CHARS,
         AUTO_QUICK_MAX_WORDS,
         CLIPBOARD_MISSING_MESSAGE,
         LOADING_MESSAGE,
@@ -149,6 +162,7 @@ class PetWidget(QWidget):
 class BubbleWidget(QFrame):
     explain_requested = Signal()
     full_translation_requested = Signal()
+    article_requested = Signal()
 
     def __init__(self, result: TranslationResult, has_source: bool, source_word_count: int = 0) -> None:
         super().__init__()
@@ -172,6 +186,7 @@ class BubbleWidget(QFrame):
             "explain": ("解释模式", "按需多看一层"),
             "paragraph": ("段落解释", "先看结构，不全文翻译"),
             "full": ("完整翻译", "全部原文的中文意思"),
+            "article_offer": ("文章模式", "长内容由你决定是否展开"),
             "system": ("系统提示", "当前状态"),
             "error": ("需要处理一下", "我先暂停这次请求"),
         }
@@ -251,6 +266,32 @@ class BubbleWidget(QFrame):
             full_button.clicked.connect(self.full_translation_requested.emit)
             layout.addSpacing(5)
             layout.addWidget(full_button, alignment=Qt.AlignmentFlag.AlignRight)
+        elif result.mode == "article_offer":
+            article_button = QPushButton("打开文章模式")
+            article_button.setCursor(Qt.CursorShape.PointingHandCursor)
+            article_button.setStyleSheet(
+                """
+                QPushButton {
+                    color: #f3f4ff;
+                    background: rgba(146, 148, 255, 0.2);
+                    border: 1px solid rgba(146, 148, 255, 0.42);
+                    border-radius: 12px;
+                    padding: 7px 12px;
+                    font-size: 12px;
+                    font-weight: 600;
+                }
+                QPushButton:hover {
+                    background: rgba(146, 148, 255, 0.32);
+                    border-color: rgba(146, 148, 255, 0.68);
+                }
+                QPushButton:pressed {
+                    background: rgba(146, 148, 255, 0.46);
+                }
+                """
+            )
+            article_button.clicked.connect(self.article_requested.emit)
+            layout.addSpacing(5)
+            layout.addWidget(article_button, alignment=Qt.AlignmentFlag.AlignRight)
         if footer:
             label = self._label(footer, "#747b90", 11)
             label.setAlignment(Qt.AlignmentFlag.AlignRight)
@@ -279,6 +320,139 @@ class BubbleWidget(QFrame):
         return label
 
 
+class ArticlePanel(QWidget):
+    closed = Signal()
+
+    def __init__(self, source_text: str, word_count: int) -> None:
+        super().__init__()
+        self.source_text = source_text
+        self.word_count = word_count
+        self.setWindowTitle("英语桌宠 · 文章模式")
+        self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowStaysOnTopHint)
+        self.setMinimumSize(480, 420)
+        self.resize(620, 650)
+        self.setStyleSheet(
+            """
+            QWidget {
+                background: #15161f;
+                color: #d8dae4;
+            }
+            QLabel#articleTitle {
+                color: #f2f3ff;
+                font-size: 20px;
+                font-weight: 700;
+            }
+            QLabel#articleMeta {
+                color: #858ca1;
+                font-size: 12px;
+            }
+            QTabWidget::pane {
+                border: 1px solid rgba(146, 148, 255, 0.28);
+                border-radius: 12px;
+                background: #1b1c27;
+                top: -1px;
+            }
+            QTabBar::tab {
+                color: #9299ad;
+                background: transparent;
+                border: none;
+                padding: 9px 15px;
+                margin-right: 3px;
+                font-size: 13px;
+            }
+            QTabBar::tab:selected {
+                color: #f2f3ff;
+                background: rgba(146, 148, 255, 0.2);
+                border-radius: 9px;
+            }
+            QTabBar::tab:hover {
+                color: #d6d8ff;
+            }
+            QTextEdit {
+                color: #d8dae4;
+                background: transparent;
+                border: none;
+                padding: 14px;
+                font-size: 14px;
+                selection-background-color: rgba(96, 135, 200, 0.72);
+            }
+            QPushButton {
+                color: #c9ccda;
+                background: rgba(255, 255, 255, 0.06);
+                border: 1px solid rgba(255, 255, 255, 0.1);
+                border-radius: 9px;
+                padding: 7px 12px;
+                font-size: 12px;
+            }
+            QPushButton:hover {
+                background: rgba(255, 255, 255, 0.11);
+            }
+            """
+        )
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(18, 16, 18, 18)
+        root.setSpacing(12)
+
+        header = QHBoxLayout()
+        header.setSpacing(10)
+        title = QLabel("文章模式")
+        title.setObjectName("articleTitle")
+        paragraph_count = len(
+            [part for part in re.split(r"\n\s*\n", source_text) if part.strip()]
+        )
+        meta = QLabel(f"约 {word_count} 个英文词 · {max(1, paragraph_count)} 个自然段")
+        meta.setObjectName("articleMeta")
+        close_button = QPushButton("关闭")
+        close_button.clicked.connect(self.close)
+        header.addWidget(title)
+        header.addWidget(meta)
+        header.addStretch(1)
+        header.addWidget(close_button)
+        root.addLayout(header)
+
+        tabs = QTabWidget()
+        tabs.setDocumentMode(True)
+        tabs.addTab(
+            self._page(
+                "文章已经载入。\n\n"
+                "这一版先用于确认窗口大小、位置、滚动和内容切换是否舒服。"
+                "概览生成会在面板交互确认后接入，并且只在你主动打开文章模式时调用。\n\n"
+                "你现在可以切到“原文”查看完整复制内容。"
+            ),
+            "概览",
+        )
+        tabs.addTab(self._page(source_text), "原文")
+        tabs.addTab(
+            self._page(
+                "完整翻译尚未接入。\n\n"
+                "下一步会按自然段翻译，并在这个页面中按原文顺序展示；"
+                "不会在打开面板时自动产生全部 API 请求。"
+            ),
+            "翻译",
+        )
+        tabs.addTab(
+            self._page(
+                "难点分析尚未接入。\n\n"
+                "下一步会提取真正影响理解的短语、关键句和段落关系，"
+                "与完整翻译分开按需请求。"
+            ),
+            "难点",
+        )
+        root.addWidget(tabs, 1)
+
+    @staticmethod
+    def _page(text: str) -> QTextEdit:
+        page = QTextEdit()
+        page.setReadOnly(True)
+        page.setPlainText(text)
+        return page
+
+    def closeEvent(self, event) -> None:
+        self.closed.emit()
+        super().closeEvent(event)
+
+
 class QtDeskPet(QObject):
     def __init__(self, app: QApplication) -> None:
         super().__init__()
@@ -292,9 +466,12 @@ class QtDeskPet(QObject):
         self.last_clipboard_text = ""
         self.current_text = ""
         self.current_word_count = 0
+        self.current_article_text = ""
+        self.current_article_word_count = 0
         self.last_trigger_at = 0.0
         self.result_cache: dict[tuple[str, str], TranslationResult] = {}
         self.bubble: BubbleWidget | None = None
+        self.article_panel: ArticlePanel | None = None
         self.bubble_timer = QTimer(self)
         self.bubble_timer.setSingleShot(True)
         self.bubble_timer.timeout.connect(self._dismiss_bubble)
@@ -375,14 +552,29 @@ class QtDeskPet(QObject):
         if word_count > PARAGRAPH_EXPLAIN_MAX_WORDS:
             self.current_text = ""
             self.current_word_count = 0
+            self.current_article_text = candidate[:ARTICLE_INPUT_MAX_CHARS]
+            self.current_article_word_count = count_english_words(self.current_article_text)
+            if len(candidate) > ARTICLE_INPUT_MAX_CHARS:
+                article_message = (
+                    f"这次复制了约 {word_count} 个英文词。第一版先载入前 "
+                    f"{self.current_article_word_count} 词供你试用文章模式。"
+                )
+            else:
+                article_message = (
+                    f"这次复制了约 {word_count} 个英文词。\n"
+                    "我不会自动处理整篇内容；需要时可以打开文章模式。"
+                )
             self.pet.set_state("idle")
             self._show_bubble(
                 TranslationResult(
-                    "system",
-                    f"这次复制了约 {word_count} 个英文词，已经像一篇文章了。\n为避免打断阅读和增加成本，我先不自动处理；建议分段复制。",
+                    "article_offer",
+                    article_message,
                 )
             )
             return
+        if self.article_panel is None:
+            self.current_article_text = ""
+            self.current_article_word_count = 0
         self.current_text = candidate[:MAX_INPUT_CHARS]
         self.current_word_count = word_count
         if word_count > AUTO_QUICK_MAX_WORDS:
@@ -448,6 +640,9 @@ class QtDeskPet(QObject):
         return "翻译请求失败了，我先回到待机。你可以稍后再试。"
 
     def _show_demo(self) -> None:
+        if self.current_article_text:
+            self._open_article_panel()
+            return
         if self.current_text:
             self._request_explain()
             return
@@ -462,9 +657,12 @@ class QtDeskPet(QObject):
     def _show_bubble(self, result: TranslationResult) -> None:
         if self.bubble is not None:
             self.bubble.close()
-        self.bubble = BubbleWidget(result, bool(self.current_text), self.current_word_count)
+        has_source = bool(self.current_text or self.current_article_text)
+        source_word_count = self.current_word_count or self.current_article_word_count
+        self.bubble = BubbleWidget(result, has_source, source_word_count)
         self.bubble.explain_requested.connect(self._request_explain)
         self.bubble.full_translation_requested.connect(self._request_full_translation)
+        self.bubble.article_requested.connect(self._open_article_panel)
         self.bubble.adjustSize()
 
         screen = self.app.primaryScreen().availableGeometry()
@@ -510,6 +708,41 @@ class QtDeskPet(QObject):
         self.bubble_timer.stop()
         self._start_translation(self.current_text, "full")
 
+    def _open_article_panel(self) -> None:
+        if not self.current_article_text:
+            self._show_bubble(TranslationResult("system", "还没有可以打开的长文章。先复制一篇较长的英文。"))
+            return
+
+        source_text = self.current_article_text
+        word_count = self.current_article_word_count
+        if self.article_panel is not None:
+            self.article_panel.show()
+            self.article_panel.raise_()
+            self.article_panel.activateWindow()
+            return
+
+        self.article_panel = ArticlePanel(source_text, word_count)
+        self.article_panel.closed.connect(self._article_panel_closed)
+        screen = self.app.primaryScreen().availableGeometry()
+        x = max(screen.left() + 24, screen.right() - self.article_panel.width() - 24)
+        y = screen.top() + 48
+        self.article_panel.move(x, y)
+        self.article_panel.show()
+        self.article_panel.raise_()
+        self.bubble_timer.stop()
+        self._dismiss_bubble()
+        logging.info(
+            "qt_article_panel_open chars=%s words=%s",
+            len(source_text),
+            word_count,
+        )
+
+    def _article_panel_closed(self) -> None:
+        self.article_panel = None
+        self.current_article_text = ""
+        self.current_article_word_count = 0
+        logging.info("qt_article_panel_closed")
+
     @staticmethod
     def _bubble_duration_ms(result: TranslationResult) -> int:
         if result.mode == "error":
@@ -522,6 +755,8 @@ class QtDeskPet(QObject):
             return 18000
         if result.mode == "full":
             return 25000
+        if result.mode == "article_offer":
+            return 15000
         return 3000 if len(result.text) <= 60 else 5000
 
     def _dismiss_bubble(self) -> None:
