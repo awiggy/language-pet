@@ -93,12 +93,20 @@ EXPLAIN_PROMPT = (
 PARAGRAPH_PROMPT = (
     "你是帮助用户快速读懂英文段落的阅读助手。"
     "用户复制的是较长段落，不要逐句全文翻译。"
+    "只概括原文明确表达的内容，不添加劝告、评价或原文没有的观点。"
     "请只返回四行："
     "1.概览：用一句话说明这段在讲什么。"
     "2.结构：用“先...再...”说明段落推进。"
-    "3.难点：挑3到4个最影响理解的词组，括号给中文，不要省略。"
+    "3.难点：挑3到4个真正影响句意的词组，括号给中文，用分号写在同一行，不要另起项目符号。"
     "4.关键句：挑一句最关键的英文，给一句中文解释。"
     "总长控制在240到300字内，避免大段全文翻译，但信息要完整。"
+)
+
+FULL_TRANSLATION_PROMPT = (
+    "你是准确、自然的英语翻译助手。"
+    "请完整翻译用户选取的全部英文，不要总结、删减或只解释结构。"
+    "保留原文的段落和逻辑关系，中文表达自然；不要添加原文没有的评价、建议或背景知识。"
+    "只输出中文译文，不要加“翻译”标题，也不要附加难点、例句或说明。"
 )
 
 
@@ -181,6 +189,45 @@ def _normalize_quick_line(line: str, fallback_label: str) -> str:
     return f"{fallback_label}：{numbered}"
 
 
+def _format_paragraph_sections(lines: list[str]) -> str:
+    """Collect paragraph output by section, including wrapped bullet lines."""
+    expected_labels = ("概览", "结构", "难点", "关键句")
+    sections: dict[str, list[str]] = {label: [] for label in expected_labels}
+    current_label = ""
+
+    for line in lines:
+        normalized = _normalize_explain_line(line)
+        matched_label = next(
+            (label for label in expected_labels if normalized.startswith(f"{label}：")),
+            "",
+        )
+        if matched_label:
+            current_label = matched_label
+            content = normalized[len(matched_label) + 1 :].strip()
+            if content:
+                sections[matched_label].append(content)
+            continue
+
+        if current_label:
+            continuation = re.sub(r"^[-•·]\s*", "", normalized).strip()
+            if continuation:
+                sections[current_label].append(continuation)
+
+    formatted: list[str] = []
+    for label in expected_labels:
+        parts = sections[label]
+        if not parts:
+            continue
+        separator = "；" if label == "难点" else " "
+        formatted.append(_clip_text(f"{label}：{separator.join(parts)}", 220))
+
+    if formatted:
+        return "\n\n".join(formatted)
+
+    # Defensive fallback for an unexpected model format.
+    return "\n\n".join(_clip_text(_normalize_explain_line(line), 220) for line in lines[:4])
+
+
 def count_english_words(text: str) -> int:
     return len(re.findall(r"[A-Za-z]+(?:[-'][A-Za-z]+)?", text))
 
@@ -210,12 +257,10 @@ def format_result_text(mode: str, text: str) -> str:
         return "\n\n".join(normalized[:4])
 
     if mode == "paragraph":
-        normalized = []
-        for line in lines:
-            normalized_line = _normalize_explain_line(line)
-            if normalized_line:
-                normalized.append(_clip_text(normalized_line, 220))
-        return "\n\n".join(normalized[:4])
+        return _format_paragraph_sections(lines)
+
+    if mode == "full":
+        return cleaned
 
     return cleaned
 
@@ -257,6 +302,7 @@ class DeepSeekClient:
             "quick": QUICK_PROMPT,
             "explain": EXPLAIN_PROMPT,
             "paragraph": PARAGRAPH_PROMPT,
+            "full": FULL_TRANSLATION_PROMPT,
         }
         prompt = prompts.get(mode, QUICK_PROMPT)
         payload = json.dumps(
@@ -266,8 +312,8 @@ class DeepSeekClient:
                     {"role": "system", "content": prompt},
                     {"role": "user", "content": text[:2000]},
                 ],
-                "max_tokens": 340 if mode == "paragraph" else (220 if mode == "explain" else 90),
-                "temperature": 0.25 if mode == "quick" else 0.6,
+                "max_tokens": 700 if mode == "full" else (340 if mode == "paragraph" else (220 if mode == "explain" else 90)),
+                "temperature": 0.2 if mode in ("quick", "full") else 0.6,
             }
         ).encode()
 

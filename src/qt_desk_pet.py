@@ -148,6 +148,7 @@ class PetWidget(QWidget):
 
 class BubbleWidget(QFrame):
     explain_requested = Signal()
+    full_translation_requested = Signal()
 
     def __init__(self, result: TranslationResult, has_source: bool, source_word_count: int = 0) -> None:
         super().__init__()
@@ -164,12 +165,13 @@ class BubbleWidget(QFrame):
             QLabel { background: transparent; }
             """
         )
-        self.setMaximumWidth(520 if result.mode == "paragraph" else 370)
+        self.setMaximumWidth(560 if result.mode == "full" else (520 if result.mode == "paragraph" else 370))
 
         titles = {
             "quick": ("速读模式", "翻译完成，可以继续阅读"),
             "explain": ("解释模式", "按需多看一层"),
             "paragraph": ("段落解释", "先看结构，不全文翻译"),
+            "full": ("完整翻译", "全部原文的中文意思"),
             "system": ("系统提示", "当前状态"),
             "error": ("需要处理一下", "我先暂停这次请求"),
         }
@@ -184,7 +186,7 @@ class BubbleWidget(QFrame):
 
         body = self._label(result.text, "#d2d4dd", 14)
         body.setWordWrap(True)
-        body.setMinimumWidth(390 if result.mode == "paragraph" else 270)
+        body.setMinimumWidth(420 if result.mode == "full" else (390 if result.mode == "paragraph" else 270))
         layout.addSpacing(5)
         layout.addWidget(body)
 
@@ -223,6 +225,32 @@ class BubbleWidget(QFrame):
             explain_button.clicked.connect(self.explain_requested.emit)
             layout.addSpacing(5)
             layout.addWidget(explain_button, alignment=Qt.AlignmentFlag.AlignRight)
+        elif result.mode == "paragraph" and has_source:
+            full_button = QPushButton("查看完整翻译")
+            full_button.setCursor(Qt.CursorShape.PointingHandCursor)
+            full_button.setStyleSheet(
+                """
+                QPushButton {
+                    color: #f3f4ff;
+                    background: rgba(146, 148, 255, 0.2);
+                    border: 1px solid rgba(146, 148, 255, 0.42);
+                    border-radius: 12px;
+                    padding: 7px 12px;
+                    font-size: 12px;
+                    font-weight: 600;
+                }
+                QPushButton:hover {
+                    background: rgba(146, 148, 255, 0.32);
+                    border-color: rgba(146, 148, 255, 0.68);
+                }
+                QPushButton:pressed {
+                    background: rgba(146, 148, 255, 0.46);
+                }
+                """
+            )
+            full_button.clicked.connect(self.full_translation_requested.emit)
+            layout.addSpacing(5)
+            layout.addWidget(full_button, alignment=Qt.AlignmentFlag.AlignRight)
         if footer:
             label = self._label(footer, "#747b90", 11)
             label.setAlignment(Qt.AlignmentFlag.AlignRight)
@@ -384,6 +412,8 @@ class QtDeskPet(QObject):
             self._show_bubble(TranslationResult("system", "正在解释这段英文…"))
         elif mode == "paragraph":
             self._show_bubble(TranslationResult("system", "正在整理段落结构…"))
+        elif mode == "full":
+            self._show_bubble(TranslationResult("system", "正在翻译完整原文…"))
         threading.Thread(target=self._perform_translation, args=(text, mode), daemon=True).start()
 
     def _perform_translation(self, text: str, mode: str) -> None:
@@ -434,6 +464,7 @@ class QtDeskPet(QObject):
             self.bubble.close()
         self.bubble = BubbleWidget(result, bool(self.current_text), self.current_word_count)
         self.bubble.explain_requested.connect(self._request_explain)
+        self.bubble.full_translation_requested.connect(self._request_full_translation)
         self.bubble.adjustSize()
 
         screen = self.app.primaryScreen().availableGeometry()
@@ -467,6 +498,18 @@ class QtDeskPet(QObject):
         self.bubble_timer.stop()
         self._start_translation(self.current_text, mode)
 
+    def _request_full_translation(self) -> None:
+        if not self.current_text:
+            self._show_bubble(TranslationResult("system", "还没有可以翻译的原文。先复制一段英文试试。"))
+            return
+        logging.info(
+            "qt_full_translation_requested chars=%s words=%s",
+            len(self.current_text),
+            self.current_word_count,
+        )
+        self.bubble_timer.stop()
+        self._start_translation(self.current_text, "full")
+
     @staticmethod
     def _bubble_duration_ms(result: TranslationResult) -> int:
         if result.mode == "error":
@@ -477,6 +520,8 @@ class QtDeskPet(QObject):
             return 8000
         if result.mode == "paragraph":
             return 18000
+        if result.mode == "full":
+            return 25000
         return 3000 if len(result.text) <= 60 else 5000
 
     def _dismiss_bubble(self) -> None:
@@ -489,7 +534,11 @@ class QtDeskPet(QObject):
         if sys.platform != "darwin" or result.mode == "system":
             return
         body = result.text.replace('"', "'")[:180]
-        subtitle = "速读翻译完成" if result.mode == "quick" else ("段落解释" if result.mode == "paragraph" else "解释结果")
+        subtitle = {
+            "quick": "速读翻译完成",
+            "paragraph": "段落解释",
+            "full": "完整翻译",
+        }.get(result.mode, "解释结果")
         script = f'display notification "{body}" with title "英语助手" subtitle "{subtitle}"'
         try:
             subprocess.run(["osascript", "-e", script], check=False)
