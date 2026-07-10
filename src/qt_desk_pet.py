@@ -328,67 +328,9 @@ class ArticlePanel(QWidget):
         self.source_text = source_text
         self.word_count = word_count
         self.setWindowTitle("英语桌宠 · 文章模式")
-        self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowStaysOnTopHint)
+        self.setWindowFlags(Qt.WindowType.Window)
         self.setMinimumSize(480, 420)
         self.resize(620, 650)
-        self.setStyleSheet(
-            """
-            QWidget {
-                background: #15161f;
-                color: #d8dae4;
-            }
-            QLabel#articleTitle {
-                color: #f2f3ff;
-                font-size: 20px;
-                font-weight: 700;
-            }
-            QLabel#articleMeta {
-                color: #858ca1;
-                font-size: 12px;
-            }
-            QTabWidget::pane {
-                border: 1px solid rgba(146, 148, 255, 0.28);
-                border-radius: 12px;
-                background: #1b1c27;
-                top: -1px;
-            }
-            QTabBar::tab {
-                color: #9299ad;
-                background: transparent;
-                border: none;
-                padding: 9px 15px;
-                margin-right: 3px;
-                font-size: 13px;
-            }
-            QTabBar::tab:selected {
-                color: #f2f3ff;
-                background: rgba(146, 148, 255, 0.2);
-                border-radius: 9px;
-            }
-            QTabBar::tab:hover {
-                color: #d6d8ff;
-            }
-            QTextEdit {
-                color: #d8dae4;
-                background: transparent;
-                border: none;
-                padding: 14px;
-                font-size: 14px;
-                selection-background-color: rgba(96, 135, 200, 0.72);
-            }
-            QPushButton {
-                color: #c9ccda;
-                background: rgba(255, 255, 255, 0.06);
-                border: 1px solid rgba(255, 255, 255, 0.1);
-                border-radius: 9px;
-                padding: 7px 12px;
-                font-size: 12px;
-            }
-            QPushButton:hover {
-                background: rgba(255, 255, 255, 0.11);
-            }
-            """
-        )
 
         root = QVBoxLayout(self)
         root.setContentsMargins(18, 16, 18, 18)
@@ -440,6 +382,116 @@ class ArticlePanel(QWidget):
             "难点",
         )
         root.addWidget(tabs, 1)
+        self._apply_system_theme()
+        style_hints = QApplication.styleHints()
+        style_hints.colorSchemeChanged.connect(self._theme_changed)
+
+    def _theme_changed(self, _scheme) -> None:
+        self._apply_system_theme()
+
+    def _apply_system_theme(self, dark: bool | None = None) -> None:
+        if dark is None:
+            scheme = QApplication.styleHints().colorScheme()
+            if scheme == Qt.ColorScheme.Dark:
+                dark = True
+            elif scheme == Qt.ColorScheme.Light:
+                dark = False
+            else:
+                dark = self.palette().window().color().lightness() < 128
+
+        if dark:
+            colors = {
+                "window": "#15161f",
+                "text": "#d8dae4",
+                "title": "#f2f3ff",
+                "muted": "#858ca1",
+                "pane": "#1b1c27",
+                "border": "rgba(146, 148, 255, 0.28)",
+                "tab": "#9299ad",
+                "tab_selected": "#f2f3ff",
+                "tab_bg": "rgba(146, 148, 255, 0.2)",
+                "tab_hover": "#d6d8ff",
+                "button": "#c9ccda",
+                "button_bg": "rgba(255, 255, 255, 0.06)",
+                "button_border": "rgba(255, 255, 255, 0.1)",
+                "button_hover": "rgba(255, 255, 255, 0.11)",
+            }
+        else:
+            colors = {
+                "window": "#f6f6fa",
+                "text": "#2d2e38",
+                "title": "#20212a",
+                "muted": "#74798a",
+                "pane": "#ffffff",
+                "border": "rgba(103, 104, 205, 0.24)",
+                "tab": "#6f7485",
+                "tab_selected": "#343650",
+                "tab_bg": "rgba(103, 104, 205, 0.14)",
+                "tab_hover": "#5659a6",
+                "button": "#454857",
+                "button_bg": "rgba(40, 42, 58, 0.05)",
+                "button_border": "rgba(40, 42, 58, 0.12)",
+                "button_hover": "rgba(40, 42, 58, 0.1)",
+            }
+
+        self.setStyleSheet(
+            f"""
+            QWidget {{
+                background: {colors['window']};
+                color: {colors['text']};
+            }}
+            QLabel#articleTitle {{
+                color: {colors['title']};
+                font-size: 20px;
+                font-weight: 700;
+            }}
+            QLabel#articleMeta {{
+                color: {colors['muted']};
+                font-size: 12px;
+            }}
+            QTabWidget::pane {{
+                border: 1px solid {colors['border']};
+                border-radius: 12px;
+                background: {colors['pane']};
+                top: -1px;
+            }}
+            QTabBar::tab {{
+                color: {colors['tab']};
+                background: transparent;
+                border: none;
+                padding: 9px 15px;
+                margin-right: 3px;
+                font-size: 13px;
+            }}
+            QTabBar::tab:selected {{
+                color: {colors['tab_selected']};
+                background: {colors['tab_bg']};
+                border-radius: 9px;
+            }}
+            QTabBar::tab:hover {{
+                color: {colors['tab_hover']};
+            }}
+            QTextEdit {{
+                color: {colors['text']};
+                background: transparent;
+                border: none;
+                padding: 14px;
+                font-size: 14px;
+                selection-background-color: rgba(96, 135, 200, 0.72);
+            }}
+            QPushButton {{
+                color: {colors['button']};
+                background: {colors['button_bg']};
+                border: 1px solid {colors['button_border']};
+                border-radius: 9px;
+                padding: 7px 12px;
+                font-size: 12px;
+            }}
+            QPushButton:hover {{
+                background: {colors['button_hover']};
+            }}
+            """
+        )
 
     @staticmethod
     def _page(text: str) -> QTextEdit:
