@@ -102,6 +102,7 @@ class PetWidget(QWidget):
         "loading": (QColor("#f59e0b"), QColor("#ffc65c")),
         "success": (QColor("#55c98a"), QColor("#a8efc0")),
         "error": (QColor("#737887"), QColor("#979cab")),
+        "sleeping": (QColor("#7476d8"), QColor("#9999ec")),
     }
 
     def __init__(self) -> None:
@@ -110,6 +111,12 @@ class PetWidget(QWidget):
         self.drag_offset: QPoint | None = None
         self.hovered = False
         self.dragging = False
+        self.ambient_state = "idle"
+        self.last_activity_at = time.monotonic()
+        self.last_cursor_position = QCursor.pos()
+        self.sleep_after_seconds = 60.0
+        self.waking_started_at = 0.0
+        self.waking_duration_seconds = 0.8
         self.success_started_at = 0.0
         self.success_duration_seconds = 1.6
         self.setFixedSize(92, 92)
@@ -131,14 +138,17 @@ class PetWidget(QWidget):
         self.hover_poll_timer.start()
 
     def set_state(self, state: str) -> None:
-        self.state = state if state in self.COLORS else "idle"
+        self.state = state if state in ("idle", "loading", "success", "error") else "idle"
         if self.state != "success":
             self.success_started_at = 0.0
-        if self._display_state() in ("hover", "loading", "success"):
+        if self.state != "idle":
+            self.note_activity(f"state:{self.state}")
+        if self._display_state() in ("hover", "loading", "success", "sleeping", "waking"):
             self._ensure_animation()
         self.update()
 
     def play_success(self) -> None:
+        self.note_activity("success")
         self.state = "success"
         self.success_started_at = time.monotonic()
         self._ensure_animation()
@@ -149,36 +159,76 @@ class PetWidget(QWidget):
             return self.state
         if self.dragging:
             return "dragging"
+        if self.ambient_state == "waking":
+            return "waking"
         if self.hovered:
             return "hover"
+        if self.ambient_state == "sleeping":
+            return "sleeping"
         return "idle"
+
+    def note_activity(self, source: str = "interaction") -> None:
+        now = time.monotonic()
+        self.last_activity_at = now
+        if self.ambient_state == "sleeping":
+            self.ambient_state = "waking"
+            self.waking_started_at = now
+            logging.info("qt_pet_waking source=%s", source)
+            self._ensure_animation()
+        self.update()
+
+    def _update_ambient_state(self, now: float | None = None) -> None:
+        now = time.monotonic() if now is None else now
+        if self.ambient_state == "waking":
+            if now - self.waking_started_at >= self.waking_duration_seconds:
+                self.ambient_state = "idle"
+                self.waking_started_at = 0.0
+            return
+        if (
+            self.ambient_state == "idle"
+            and self.state == "idle"
+            and not self.hovered
+            and not self.dragging
+            and now - self.last_activity_at >= self.sleep_after_seconds
+        ):
+            self.ambient_state = "sleeping"
+            logging.info("qt_pet_sleeping idle_seconds=%.1f", now - self.last_activity_at)
+            self._ensure_animation()
 
     def _ensure_animation(self) -> None:
         if not self.animation_timer.isActive():
             self.animation_timer.start()
 
     def _tick_animation(self) -> None:
+        now = time.monotonic()
         if self.state == "success":
-            elapsed = time.monotonic() - self.success_started_at
+            elapsed = now - self.success_started_at
             if elapsed >= self.success_duration_seconds:
                 self.state = "idle"
                 self.success_started_at = 0.0
+        self._update_ambient_state(now)
         self.update()
-        if self._display_state() not in ("hover", "loading", "success"):
+        if self._display_state() not in ("hover", "loading", "success", "sleeping", "waking"):
             self.animation_timer.stop()
 
     def _poll_global_hover(self) -> None:
-        cursor = self.mapFromGlobal(QCursor.pos())
+        global_cursor = QCursor.pos()
+        cursor_moved = global_cursor != self.last_cursor_position
+        self.last_cursor_position = global_cursor
+        cursor = self.mapFromGlobal(global_cursor)
         dx = cursor.x() - self.width() / 2
         dy = cursor.y() - self.height() / 2
         inside_pet = self.rect().contains(cursor) and dx * dx + dy * dy <= 42 * 42
-        if inside_pet == self.hovered:
-            return
-        self.hovered = inside_pet
-        if inside_pet:
+        entered_pet = inside_pet and not self.hovered
+        if inside_pet and (entered_pet or cursor_moved):
+            self.note_activity("hover")
+        if inside_pet != self.hovered:
+            self.hovered = inside_pet
+        if entered_pet:
             self.setCursor(Qt.CursorShape.OpenHandCursor)
             if self.state == "idle":
                 self._ensure_animation()
+        self._update_ambient_state()
         self.update()
 
     def _animation_transform(self, display_state: str) -> tuple[float, float, float]:
@@ -196,6 +246,14 @@ class PetWidget(QWidget):
             lift = -8.0 * bounce * (1.0 - progress * 0.25)
             squash = math.sin(progress * math.pi)
             return lift, 1.0 + squash * 0.07, 1.0 - squash * 0.035
+        if display_state == "sleeping":
+            pulse = math.sin(now * 1.7)
+            return 1.0 - pulse * 0.45, 1.0 + pulse * 0.008, 0.985 - pulse * 0.006
+        if display_state == "waking":
+            elapsed = max(0.0, now - self.waking_started_at)
+            progress = min(1.0, elapsed / self.waking_duration_seconds)
+            lift = -5.0 * math.sin(progress * math.pi)
+            return lift, 1.0 + math.sin(progress * math.pi) * 0.045, 1.0
         if display_state == "dragging":
             return 2.0, 1.08, 0.92
         return 0.0, 1.0, 1.0
@@ -220,12 +278,27 @@ class PetWidget(QWidget):
         painter.setBrush(highlight)
         painter.drawEllipse(QRectF(23, 20, 18, 15))
 
-        painter.setBrush(QColor("#ffffff"))
-        painter.drawEllipse(QRectF(28, 34, 13, 13))
-        painter.drawEllipse(QRectF(51, 34, 13, 13))
-        painter.setBrush(QColor("#20212a"))
-        painter.drawEllipse(QRectF(32, 38, 5, 5))
-        painter.drawEllipse(QRectF(55, 38, 5, 5))
+        if display_state == "sleeping":
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(
+                QPen(QColor("#ffffff"), 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+            )
+            left_eye = QPainterPath()
+            left_eye.moveTo(28, 41)
+            left_eye.quadTo(34.5, 46, 41, 41)
+            right_eye = QPainterPath()
+            right_eye.moveTo(51, 41)
+            right_eye.quadTo(57.5, 46, 64, 41)
+            painter.drawPath(left_eye)
+            painter.drawPath(right_eye)
+        else:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor("#ffffff"))
+            painter.drawEllipse(QRectF(28, 34, 13, 13))
+            painter.drawEllipse(QRectF(51, 34, 13, 13))
+            painter.setBrush(QColor("#20212a"))
+            painter.drawEllipse(QRectF(32, 38, 5, 5))
+            painter.drawEllipse(QRectF(55, 38, 5, 5))
 
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.setPen(QPen(QColor("#ffffff"), 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
@@ -246,6 +319,7 @@ class PetWidget(QWidget):
             painter.drawPath(mouth)
 
     def enterEvent(self, event) -> None:
+        self.note_activity("enter")
         self.hovered = True
         if self.state == "idle":
             self._ensure_animation()
@@ -259,6 +333,7 @@ class PetWidget(QWidget):
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
+            self.note_activity("press")
             self.drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
             # A click or double-click is not a drag. Delay the closed-hand
             # cursor and squash animation until the pointer actually moves.
@@ -270,6 +345,7 @@ class PetWidget(QWidget):
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         if self.drag_offset is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            self.note_activity("drag")
             if not self.dragging:
                 self.dragging = True
                 self.setCursor(Qt.CursorShape.ClosedHandCursor)
@@ -278,6 +354,7 @@ class PetWidget(QWidget):
             event.accept()
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        self.note_activity("release")
         self.drag_offset = None
         self.dragging = False
         self.setCursor(Qt.CursorShape.OpenHandCursor)
@@ -288,6 +365,7 @@ class PetWidget(QWidget):
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
+            self.note_activity("double_click")
             self.double_clicked.emit()
             event.accept()
 
@@ -846,6 +924,7 @@ class QtDeskPet(QObject):
         ):
             return
 
+        self.pet.note_activity("clipboard")
         now = time.monotonic()
         if now - self.last_trigger_at < MIN_TRIGGER_INTERVAL_SECONDS:
             return
@@ -1311,6 +1390,7 @@ class QtDeskPet(QObject):
         self._start_translation(self.current_text, "full")
 
     def _open_article_panel(self) -> None:
+        self.pet.note_activity("article_open")
         if not self.current_article_text:
             self._show_bubble(TranslationResult("system", "还没有可以打开的长文章。先复制一篇较长的英文。"))
             return
@@ -1344,6 +1424,7 @@ class QtDeskPet(QObject):
         self._start_article_overview()
 
     def _article_panel_closed(self) -> None:
+        self.pet.note_activity("article_close")
         closed_source = self.current_article_text
         self.active_operations = {
             operation
