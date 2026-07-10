@@ -25,9 +25,10 @@ def parse_args() -> argparse.Namespace:
             "full",
             "article_overview",
             "article_translation",
+            "article_difficulty",
         ),
         default="quick",
-        help="选择 quick / explain / paragraph / full / article_overview / article_translation",
+        help="选择 quick / explain / paragraph / full / article_overview / article_translation / article_difficulty",
     )
     parser.add_argument(
         "--text",

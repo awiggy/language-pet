@@ -88,6 +88,11 @@ class ArticleTranslationBridge(QObject):
     failed = Signal(str, str, str, int, int)
 
 
+class ArticleDifficultyBridge(QObject):
+    succeeded = Signal(str, str)
+    failed = Signal(str, str)
+
+
 class PetWidget(QWidget):
     double_clicked = Signal()
 
@@ -336,6 +341,7 @@ class ArticlePanel(QWidget):
     closed = Signal()
     overview_requested = Signal()
     translation_requested = Signal()
+    difficulty_requested = Signal()
 
     def __init__(self, source_text: str, word_count: int) -> None:
         super().__init__()
@@ -405,14 +411,24 @@ class ArticlePanel(QWidget):
             alignment=Qt.AlignmentFlag.AlignRight,
         )
         self.tabs.addTab(translation_page, "翻译")
-        self.tabs.addTab(
-            self._page(
-                "难点分析尚未接入。\n\n"
-                "下一步会提取真正影响理解的短语、关键句和段落关系，"
-                "与完整翻译分开按需请求。"
-            ),
-            "难点",
+        difficulty_page = QWidget()
+        difficulty_layout = QVBoxLayout(difficulty_page)
+        difficulty_layout.setContentsMargins(0, 0, 0, 0)
+        difficulty_layout.setSpacing(8)
+        self.difficulty_text = self._page(
+            "文章难点尚未分析。\n\n"
+            "点击下方按钮后，会提取关键短语、关键句和逻辑线索；"
+            "不会重复生成概览或完整翻译。"
         )
+        self.difficulty_button = QPushButton("分析文章难点")
+        self.difficulty_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.difficulty_button.clicked.connect(self.difficulty_requested.emit)
+        difficulty_layout.addWidget(self.difficulty_text, 1)
+        difficulty_layout.addWidget(
+            self.difficulty_button,
+            alignment=Qt.AlignmentFlag.AlignRight,
+        )
+        self.tabs.addTab(difficulty_page, "难点")
         root.addWidget(self.tabs, 1)
         self._apply_system_theme()
         style_hints = QApplication.styleHints()
@@ -589,6 +605,26 @@ class ArticlePanel(QWidget):
         self.translation_button.setText("继续翻译")
         self.translation_button.show()
 
+    def set_difficulty_loading(self) -> None:
+        self.tabs.setCurrentIndex(3)
+        self.difficulty_text.setPlainText(
+            "正在分析文章难点…\n\n"
+            "这次只请求关键短语、关键句和逻辑线索。"
+        )
+        self.difficulty_button.hide()
+
+    def set_difficulty_result(self, text: str) -> None:
+        self.difficulty_text.setMarkdown(text)
+        self.difficulty_text.moveCursor(QTextCursor.MoveOperation.Start)
+        self.difficulty_button.hide()
+
+    def set_difficulty_error(self, message: str) -> None:
+        self.difficulty_text.setPlainText(
+            f"难点分析失败。\n\n{message}\n\n原文和其他结果仍然保留，你可以稍后重新分析。"
+        )
+        self.difficulty_button.setText("重新分析难点")
+        self.difficulty_button.show()
+
     def closeEvent(self, event) -> None:
         self.closed.emit()
         super().closeEvent(event)
@@ -610,6 +646,9 @@ class QtDeskPet(QObject):
         self.article_translation_bridge.progress.connect(self._article_translation_progress)
         self.article_translation_bridge.succeeded.connect(self._article_translation_succeeded)
         self.article_translation_bridge.failed.connect(self._article_translation_failed)
+        self.article_difficulty_bridge = ArticleDifficultyBridge()
+        self.article_difficulty_bridge.succeeded.connect(self._article_difficulty_succeeded)
+        self.article_difficulty_bridge.failed.connect(self._article_difficulty_failed)
 
         self.last_clipboard_text = ""
         self.current_text = ""
@@ -966,6 +1005,62 @@ class QtDeskPet(QObject):
             lambda: self._restore_article_pet_after_error(source_text),
         )
 
+    def _start_article_difficulty(self) -> None:
+        if self.article_panel is None or not self.current_article_text:
+            return
+
+        source_text = self.current_article_text
+        cached_result = self.result_cache.get(("article_difficulty", source_text))
+        if cached_result is not None:
+            logging.info("qt_cache_hit mode=article_difficulty chars=%s", len(source_text))
+            self.pet.set_state("idle")
+            self.article_panel.set_difficulty_result(cached_result.text)
+            return
+
+        self.article_panel.set_difficulty_loading()
+        self.pet.set_state("loading")
+        logging.info(
+            "qt_article_difficulty_requested chars=%s words=%s",
+            len(source_text),
+            self.current_article_word_count,
+        )
+        threading.Thread(
+            target=self._perform_article_difficulty,
+            args=(source_text,),
+            daemon=True,
+        ).start()
+
+    def _perform_article_difficulty(self, source_text: str) -> None:
+        try:
+            result = self.client.translate(source_text, "article_difficulty")
+            self.result_cache[("article_difficulty", source_text)] = result
+            self.article_difficulty_bridge.succeeded.emit(source_text, result.text)
+        except Exception as exc:
+            logging.exception("qt_translation_failed mode=article_difficulty")
+            self.article_difficulty_bridge.failed.emit(
+                source_text,
+                self._friendly_error_text(exc),
+            )
+
+    def _article_difficulty_succeeded(self, source_text: str, result_text: str) -> None:
+        if source_text != self.current_article_text or self.article_panel is None:
+            logging.info("qt_article_difficulty_stale_result_ignored chars=%s", len(source_text))
+            return
+        self.pet.set_state("idle")
+        self.article_panel.set_difficulty_result(result_text)
+        logging.info("qt_article_difficulty_success chars=%s", len(result_text))
+
+    def _article_difficulty_failed(self, source_text: str, message: str) -> None:
+        if source_text != self.current_article_text or self.article_panel is None:
+            logging.info("qt_article_difficulty_stale_error_ignored chars=%s", len(source_text))
+            return
+        self.pet.set_state("error")
+        self.article_panel.set_difficulty_error(message)
+        QTimer.singleShot(
+            5000,
+            lambda: self._restore_article_pet_after_error(source_text),
+        )
+
     def _translation_succeeded(self, result: TranslationResult) -> None:
         logging.info("qt_translation_success mode=%s text=%r", result.mode, result.text[:120])
         self.pet.set_state("idle")
@@ -1074,6 +1169,7 @@ class QtDeskPet(QObject):
         self.article_panel.closed.connect(self._article_panel_closed)
         self.article_panel.overview_requested.connect(self._start_article_overview)
         self.article_panel.translation_requested.connect(self._start_article_translation)
+        self.article_panel.difficulty_requested.connect(self._start_article_difficulty)
         screen = self.app.primaryScreen().availableGeometry()
         x = max(screen.left() + 24, screen.right() - self.article_panel.width() - 24)
         y = screen.top() + 48

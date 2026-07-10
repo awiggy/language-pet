@@ -132,6 +132,21 @@ ARTICLE_TRANSLATION_PROMPT = (
     "只输出该内容段的中文译文，不添加标题、序号、注释或原文没有的信息。"
 )
 
+ARTICLE_DIFFICULTY_PROMPT = (
+    "你是帮助中文用户读懂英文文章的阅读老师。"
+    "不要重复文章概览，不要全文翻译，不要补充原文之外的知识。"
+    "请严格按以下格式返回，每个项目必须单独一行：\n"
+    "关键短语：\n"
+    "- 英文短语 — 中文意思 — 说明它在本文中的用法\n"
+    "列出5到8个真正影响理解的短语，不要选择过于基础的普通名词。\n\n"
+    "关键句：\n"
+    "- 英文原句 — 用简单中文说明句子关系和真正含义\n"
+    "列出2到3句，不做冗长语法课程。\n\n"
+    "逻辑线索：\n"
+    "- 英文连接词或表达 — 逻辑作用 — 它连接了什么内容\n"
+    "列出3到5条转折、因果、递进、对比或总结线索。"
+)
+
 
 class MissingAPIKeyError(RuntimeError):
     """Raised when no API key is available in the environment."""
@@ -387,6 +402,64 @@ def format_article_overview_text(text: str) -> str:
     return "\n\n".join(rendered) if rendered else f"### 文章概览\n\n{cleaned}"
 
 
+def format_article_difficulty_text(text: str) -> str:
+    """Normalize difficulty analysis into three stable Markdown lists."""
+    cleaned = re.sub(r"(?m)^\s*#{1,6}\s*", "", text.strip())
+    aliases = {
+        "难点短语": "关键短语",
+        "重点短语": "关键短语",
+        "短语": "关键短语",
+        "关键短语": "关键短语",
+        "重点句": "关键句",
+        "复杂句": "关键句",
+        "关键句": "关键句",
+        "逻辑词": "逻辑线索",
+        "连接词": "逻辑线索",
+        "篇章逻辑": "逻辑线索",
+        "逻辑线索": "逻辑线索",
+    }
+    alias_pattern = "|".join(
+        re.escape(alias) for alias in sorted(aliases, key=len, reverse=True)
+    )
+    label_pattern = re.compile(
+        rf"(?:^|[ \t\n])(?:\d+[\.、][ \t]*)?({alias_pattern})"
+        rf"(?:[ \t]*[：:][ \t]*|[ \t]*\n+)"
+    )
+    matches = list(label_pattern.finditer(cleaned))
+    if not matches:
+        return f"### 文章难点\n\n{cleaned}"
+
+    sections: dict[str, str] = {}
+    for index, match in enumerate(matches):
+        label = aliases[match.group(1)]
+        start = match.end()
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(cleaned)
+        content = cleaned[start:end].strip()
+        if content:
+            sections[label] = content
+
+    limits = {"关键短语": 8, "关键句": 3, "逻辑线索": 5}
+    rendered: list[str] = []
+    for label in ("关键短语", "关键句", "逻辑线索"):
+        content = sections.get(label, "").strip()
+        if not content:
+            continue
+        raw_items = re.split(
+            r"(?:^|\n|\s)[-•·]\s+|(?:^|\n|\s)\d+[\.、]\s+",
+            content,
+        )
+        items = [item.strip(" \n-•·") for item in raw_items if item.strip(" \n-•·")]
+        if len(items) <= 1 and content.count("；") >= 1:
+            items = [item.strip() for item in content.split("；") if item.strip()]
+        if items:
+            rendered.append(
+                f"### {label}\n\n"
+                + "\n".join(f"- {item}" for item in items[: limits[label]])
+            )
+
+    return "\n\n".join(rendered) if rendered else f"### 文章难点\n\n{cleaned}"
+
+
 def format_result_text(mode: str, text: str) -> str:
     cleaned = text.strip()
     if not cleaned:
@@ -416,6 +489,9 @@ def format_result_text(mode: str, text: str) -> str:
 
     if mode == "article_overview":
         return format_article_overview_text(cleaned)
+
+    if mode == "article_difficulty":
+        return format_article_difficulty_text(cleaned)
 
     if mode == "full":
         return cleaned
@@ -463,15 +539,16 @@ class DeepSeekClient:
             "full": FULL_TRANSLATION_PROMPT,
             "article_overview": ARTICLE_OVERVIEW_PROMPT,
             "article_translation": ARTICLE_TRANSLATION_PROMPT,
+            "article_difficulty": ARTICLE_DIFFICULTY_PROMPT,
         }
         prompt = prompts.get(mode, QUICK_PROMPT)
-        if mode == "article_overview":
+        if mode in ("article_overview", "article_difficulty"):
             input_limit = ARTICLE_INPUT_MAX_CHARS + 2000
         elif mode == "article_translation":
             input_limit = 2400
         else:
             input_limit = 2000
-        if mode == "article_overview":
+        if mode in ("article_overview", "article_difficulty"):
             user_content = prepare_article_overview_text(text)[:input_limit]
         else:
             user_content = text[:input_limit]
@@ -482,6 +559,7 @@ class DeepSeekClient:
             "full": 700,
             "article_overview": 500,
             "article_translation": 1200,
+            "article_difficulty": 1000,
         }.get(mode, 90)
         payload = json.dumps(
             {
@@ -491,7 +569,7 @@ class DeepSeekClient:
                     {"role": "user", "content": user_content},
                 ],
                 "max_tokens": max_tokens,
-                "temperature": 0.2 if mode in ("quick", "full", "article_translation") else (0.35 if mode == "article_overview" else 0.6),
+                "temperature": 0.3 if mode == "article_difficulty" else (0.2 if mode in ("quick", "full", "article_translation") else (0.35 if mode == "article_overview" else 0.6)),
             }
         ).encode()
 
@@ -499,7 +577,7 @@ class DeepSeekClient:
         request.add_header("Content-Type", "application/json")
         request.add_header("Authorization", f"Bearer {self.api_key}")
 
-        timeout_seconds = 25 if mode in ("article_overview", "article_translation") else 12
+        timeout_seconds = 25 if mode in ("article_overview", "article_translation", "article_difficulty") else 12
         with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
             body = json.loads(response.read())
             content = body["choices"][0]["message"]["content"]
