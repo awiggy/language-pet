@@ -82,6 +82,12 @@ class ArticleOverviewBridge(QObject):
     failed = Signal(str, str)
 
 
+class ArticleTranslationBridge(QObject):
+    progress = Signal(str, int, int, str)
+    succeeded = Signal(str, str)
+    failed = Signal(str, str, str, int, int)
+
+
 class PetWidget(QWidget):
     double_clicked = Signal()
 
@@ -329,6 +335,7 @@ class BubbleWidget(QFrame):
 class ArticlePanel(QWidget):
     closed = Signal()
     overview_requested = Signal()
+    translation_requested = Signal()
 
     def __init__(self, source_text: str, word_count: int) -> None:
         super().__init__()
@@ -348,7 +355,8 @@ class ArticlePanel(QWidget):
         title = QLabel("文章模式")
         title.setObjectName("articleTitle")
         paragraph_count = len(split_article_paragraphs(source_text))
-        meta = QLabel(f"约 {word_count} 个英文词 · {max(1, paragraph_count)} 个内容段")
+        self.article_paragraph_count = max(1, paragraph_count)
+        meta = QLabel(f"约 {word_count} 个英文词 · {self.article_paragraph_count} 个内容段")
         meta.setObjectName("articleMeta")
         close_button = QPushButton("关闭")
         close_button.clicked.connect(self.close)
@@ -377,14 +385,26 @@ class ArticlePanel(QWidget):
         )
         self.tabs.addTab(overview_page, "概览")
         self.tabs.addTab(self._page(source_text), "原文")
-        self.tabs.addTab(
-            self._page(
-                "完整翻译尚未接入。\n\n"
-                "下一步会按自然段翻译，并在这个页面中按原文顺序展示；"
-                "不会在打开面板时自动产生全部 API 请求。"
-            ),
-            "翻译",
+        translation_page = QWidget()
+        translation_layout = QVBoxLayout(translation_page)
+        translation_layout.setContentsMargins(0, 0, 0, 0)
+        translation_layout.setSpacing(8)
+        self.translation_text = self._page(
+            "完整翻译尚未开始。\n\n"
+            f"这篇文章已整理为 {self.article_paragraph_count} 个内容段。"
+            "点击下方按钮后会逐段翻译；概览和难点不会同时请求。"
         )
+        self.translation_button = QPushButton(
+            f"开始完整翻译（{self.article_paragraph_count} 段）"
+        )
+        self.translation_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.translation_button.clicked.connect(self.translation_requested.emit)
+        translation_layout.addWidget(self.translation_text, 1)
+        translation_layout.addWidget(
+            self.translation_button,
+            alignment=Qt.AlignmentFlag.AlignRight,
+        )
+        self.tabs.addTab(translation_page, "翻译")
         self.tabs.addTab(
             self._page(
                 "难点分析尚未接入。\n\n"
@@ -531,6 +551,44 @@ class ArticlePanel(QWidget):
         )
         self.overview_retry_button.show()
 
+    def set_translation_loading(self, total: int) -> None:
+        self.tabs.setCurrentIndex(2)
+        self.translation_text.setPlainText(
+            f"正在准备逐段翻译… 0/{total}\n\n"
+            "已完成的内容段会保留在运行内存中；如果中途失败，可以从未完成处继续。"
+        )
+        self.translation_button.hide()
+
+    def set_translation_progress(self, completed: int, total: int, text: str) -> None:
+        self.translation_text.setPlainText(
+            f"正在逐段翻译… {completed}/{total}\n\n{text}"
+        )
+        self.translation_text.moveCursor(QTextCursor.MoveOperation.Start)
+        self.translation_button.hide()
+
+    def set_translation_result(self, text: str, total: int) -> None:
+        self.translation_text.setPlainText(
+            f"翻译完成 · {total} 个内容段\n\n{text}"
+        )
+        self.translation_text.moveCursor(QTextCursor.MoveOperation.Start)
+        self.translation_button.hide()
+
+    def set_translation_error(
+        self,
+        message: str,
+        partial_text: str,
+        completed: int,
+        total: int,
+    ) -> None:
+        translated = f"\n\n{partial_text}" if partial_text else ""
+        self.translation_text.setPlainText(
+            f"翻译在第 {completed + 1}/{total} 个内容段暂停。\n\n"
+            f"{message}\n\n已完成的内容不会丢失。{translated}"
+        )
+        self.translation_text.moveCursor(QTextCursor.MoveOperation.Start)
+        self.translation_button.setText("继续翻译")
+        self.translation_button.show()
+
     def closeEvent(self, event) -> None:
         self.closed.emit()
         super().closeEvent(event)
@@ -548,6 +606,10 @@ class QtDeskPet(QObject):
         self.article_bridge = ArticleOverviewBridge()
         self.article_bridge.succeeded.connect(self._article_overview_succeeded)
         self.article_bridge.failed.connect(self._article_overview_failed)
+        self.article_translation_bridge = ArticleTranslationBridge()
+        self.article_translation_bridge.progress.connect(self._article_translation_progress)
+        self.article_translation_bridge.succeeded.connect(self._article_translation_succeeded)
+        self.article_translation_bridge.failed.connect(self._article_translation_failed)
 
         self.last_clipboard_text = ""
         self.current_text = ""
@@ -767,6 +829,143 @@ class QtDeskPet(QObject):
         ):
             self.pet.set_state("idle")
 
+    def _start_article_translation(self) -> None:
+        if self.article_panel is None or not self.current_article_text:
+            return
+
+        source_text = self.current_article_text
+        paragraphs = split_article_paragraphs(source_text)
+        if not paragraphs:
+            self.article_panel.set_translation_error(
+                "没有识别到可翻译的英文内容。",
+                "",
+                0,
+                1,
+            )
+            return
+
+        cached_result = self.result_cache.get(("article_translation", source_text))
+        if cached_result is not None:
+            logging.info("qt_cache_hit mode=article_translation chars=%s", len(source_text))
+            self.pet.set_state("idle")
+            self.article_panel.set_translation_result(cached_result.text, len(paragraphs))
+            return
+
+        self.article_panel.set_translation_loading(len(paragraphs))
+        self.pet.set_state("loading")
+        logging.info(
+            "qt_article_translation_requested chars=%s paragraphs=%s",
+            len(source_text),
+            len(paragraphs),
+        )
+        threading.Thread(
+            target=self._perform_article_translation,
+            args=(source_text, paragraphs),
+            daemon=True,
+        ).start()
+
+    def _perform_article_translation(
+        self,
+        source_text: str,
+        paragraphs: list[str],
+    ) -> None:
+        translated_paragraphs: list[str] = []
+        total = len(paragraphs)
+
+        for index, paragraph in enumerate(paragraphs, start=1):
+            if source_text != self.current_article_text:
+                logging.info(
+                    "qt_article_translation_cancelled chars=%s completed=%s",
+                    len(source_text),
+                    len(translated_paragraphs),
+                )
+                return
+            try:
+                cache_key = ("article_translation_chunk", paragraph)
+                cached_chunk = self.result_cache.get(cache_key)
+                if cached_chunk is not None:
+                    result = cached_chunk
+                    logging.info(
+                        "qt_cache_hit mode=article_translation_chunk chars=%s",
+                        len(paragraph),
+                    )
+                else:
+                    result = self.client.translate(paragraph, "article_translation")
+                    self.result_cache[cache_key] = result
+                translated_paragraphs.append(result.text)
+                partial_text = "\n\n".join(translated_paragraphs)
+                self.article_translation_bridge.progress.emit(
+                    source_text,
+                    index,
+                    total,
+                    partial_text,
+                )
+            except Exception as exc:
+                logging.exception(
+                    "qt_translation_failed mode=article_translation paragraph=%s/%s",
+                    index,
+                    total,
+                )
+                self.article_translation_bridge.failed.emit(
+                    source_text,
+                    self._friendly_error_text(exc),
+                    "\n\n".join(translated_paragraphs),
+                    len(translated_paragraphs),
+                    total,
+                )
+                return
+
+        completed_text = "\n\n".join(translated_paragraphs)
+        self.result_cache[("article_translation", source_text)] = TranslationResult(
+            "article_translation",
+            completed_text,
+        )
+        self.article_translation_bridge.succeeded.emit(source_text, completed_text)
+
+    def _article_translation_progress(
+        self,
+        source_text: str,
+        completed: int,
+        total: int,
+        partial_text: str,
+    ) -> None:
+        if source_text != self.current_article_text or self.article_panel is None:
+            return
+        self.pet.set_state("loading")
+        self.article_panel.set_translation_progress(completed, total, partial_text)
+
+    def _article_translation_succeeded(self, source_text: str, result_text: str) -> None:
+        if source_text != self.current_article_text or self.article_panel is None:
+            logging.info("qt_article_translation_stale_result_ignored chars=%s", len(source_text))
+            return
+        total = len(split_article_paragraphs(source_text))
+        self.pet.set_state("idle")
+        self.article_panel.set_translation_result(result_text, total)
+        logging.info("qt_article_translation_success chars=%s paragraphs=%s", len(result_text), total)
+
+    def _article_translation_failed(
+        self,
+        source_text: str,
+        message: str,
+        partial_text: str,
+        completed: int,
+        total: int,
+    ) -> None:
+        if source_text != self.current_article_text or self.article_panel is None:
+            logging.info("qt_article_translation_stale_error_ignored chars=%s", len(source_text))
+            return
+        self.pet.set_state("error")
+        self.article_panel.set_translation_error(
+            message,
+            partial_text,
+            completed,
+            total,
+        )
+        QTimer.singleShot(
+            5000,
+            lambda: self._restore_article_pet_after_error(source_text),
+        )
+
     def _translation_succeeded(self, result: TranslationResult) -> None:
         logging.info("qt_translation_success mode=%s text=%r", result.mode, result.text[:120])
         self.pet.set_state("idle")
@@ -874,6 +1073,7 @@ class QtDeskPet(QObject):
         self.article_panel = ArticlePanel(source_text, word_count)
         self.article_panel.closed.connect(self._article_panel_closed)
         self.article_panel.overview_requested.connect(self._start_article_overview)
+        self.article_panel.translation_requested.connect(self._start_article_translation)
         screen = self.app.primaryScreen().availableGeometry()
         x = max(screen.left() + 24, screen.right() - self.article_panel.width() - 24)
         y = screen.top() + 48

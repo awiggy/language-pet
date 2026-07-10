@@ -18,9 +18,16 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="桌宠式英语助手本地 demo")
     parser.add_argument(
         "--mode",
-        choices=("quick", "explain", "paragraph", "full", "article_overview"),
+        choices=(
+            "quick",
+            "explain",
+            "paragraph",
+            "full",
+            "article_overview",
+            "article_translation",
+        ),
         default="quick",
-        help="选择 quick / explain / paragraph / full / article_overview",
+        help="选择 quick / explain / paragraph / full / article_overview / article_translation",
     )
     parser.add_argument(
         "--text",

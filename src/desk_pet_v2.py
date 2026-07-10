@@ -121,6 +121,13 @@ ARTICLE_OVERVIEW_PROMPT = (
     "总长度控制在250到400个中文字符，确保信息完整但便于速读。"
 )
 
+ARTICLE_TRANSLATION_PROMPT = (
+    "你是准确、自然的英译中助手。"
+    "请完整翻译用户提供的这个英文内容段，不总结、不删减、不解释。"
+    "保留原文的语气、逻辑和句子关系，中文表达自然。"
+    "只输出该内容段的中文译文，不添加标题、序号、注释或原文没有的信息。"
+)
+
 
 class MissingAPIKeyError(RuntimeError):
     """Raised when no API key is available in the environment."""
@@ -290,7 +297,7 @@ def _split_long_article_block(block: str, max_chars: int) -> list[str]:
     return chunks
 
 
-def split_article_paragraphs(text: str, max_chars: int = 1800) -> list[str]:
+def split_article_paragraphs(text: str, max_chars: int = 1500) -> list[str]:
     """Split copied article text while preserving paragraphs and sentence boundaries."""
     normalized = text.replace("\r\n", "\n").replace("\r", "\n").strip()
     if not normalized:
@@ -390,9 +397,15 @@ class DeepSeekClient:
             "paragraph": PARAGRAPH_PROMPT,
             "full": FULL_TRANSLATION_PROMPT,
             "article_overview": ARTICLE_OVERVIEW_PROMPT,
+            "article_translation": ARTICLE_TRANSLATION_PROMPT,
         }
         prompt = prompts.get(mode, QUICK_PROMPT)
-        input_limit = ARTICLE_INPUT_MAX_CHARS + 2000 if mode == "article_overview" else 2000
+        if mode == "article_overview":
+            input_limit = ARTICLE_INPUT_MAX_CHARS + 2000
+        elif mode == "article_translation":
+            input_limit = 2400
+        else:
+            input_limit = 2000
         if mode == "article_overview":
             user_content = prepare_article_overview_text(text)[:input_limit]
         else:
@@ -403,6 +416,7 @@ class DeepSeekClient:
             "paragraph": 340,
             "full": 700,
             "article_overview": 500,
+            "article_translation": 1200,
         }.get(mode, 90)
         payload = json.dumps(
             {
@@ -412,7 +426,7 @@ class DeepSeekClient:
                     {"role": "user", "content": user_content},
                 ],
                 "max_tokens": max_tokens,
-                "temperature": 0.35 if mode == "article_overview" else (0.2 if mode in ("quick", "full") else 0.6),
+                "temperature": 0.2 if mode in ("quick", "full", "article_translation") else (0.35 if mode == "article_overview" else 0.6),
             }
         ).encode()
 
@@ -420,7 +434,7 @@ class DeepSeekClient:
         request.add_header("Content-Type", "application/json")
         request.add_header("Authorization", f"Bearer {self.api_key}")
 
-        timeout_seconds = 25 if mode == "article_overview" else 12
+        timeout_seconds = 25 if mode in ("article_overview", "article_translation") else 12
         with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
             body = json.loads(response.read())
             content = body["choices"][0]["message"]["content"]
