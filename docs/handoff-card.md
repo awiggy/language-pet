@@ -6,7 +6,7 @@
 
 - v2.0 已以 Git 标签 `v2.0` 封档。
 - v3.0 文章模式已完成，并以 Git 标签 `v3.0` 封档。
-- 当前主线进入 v3.1：宠物状态机与动画。
+- 当前主线进入 v3.1-A：状态机已建立，第一轮 hover / success 动画已实现，待真机确认。
 
 ## 当前产品结构
 
@@ -31,9 +31,10 @@
 
 ## 下一步
 
-- 建立 v3.1 状态转换表。
-- 明确每个状态的触发条件、持续时间、退出条件和与现有颜色状态的关系。
-- 第一轮只实现 `hover / success / sleeping / waking`，保留已有 `loading / error / dragging / idle`。
+- 真机确认 hover 上浮 / 呼吸是否过于明显。
+- 真机确认完成时绿色跳跃是否自然、1.15 秒是否合适。
+- 通过后进入 v3.1-B：sleeping / waking 和活动时间记录。
+- reading 独立动画继续保留为待判断项。
 
 ## 关键文件
 
@@ -41,6 +42,7 @@
 - `docs/releases/v2.0.md`：v2 封档。
 - `docs/releases/v3.0.md`：v3.0 封档。
 - `docs/v3-progress.md`：v3 实际迭代记录。
+- `docs/v3.1-state-spec.md`：状态优先级、转换表与分阶段实现。
 - `src/qt_desk_pet.py`：桌宠、气泡、文章面板与状态显示。
 - `src/desk_pet_v2.py`：API、提示词、分段和结果格式化。
 

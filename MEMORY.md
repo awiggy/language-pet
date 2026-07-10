@@ -2073,3 +2073,67 @@ v3.1 第一批候选：
 
 - 建立 v3.1 状态转换表：每个状态的触发条件、持续时间、退出条件和优先级。
 - 首轮实现时不重画宠物，用当前圆形形象测试 hover、完成跳跃、休眠和唤醒。
+
+## 2026-07-10 v3.1-A 状态机、hover 与 success 原型
+
+用户要求：
+
+- 正式开始 v3.1。
+
+本轮范围：
+
+- 先建立完整状态表。
+- 第一轮只实现短时、容易真机判断的 hover 和 success。
+- sleeping / waking 涉及 60 秒活动判断，放到 v3.1-B。
+- 不重画外观，继续使用当前圆形桌宠。
+
+完成内容：
+
+- 新建 `docs/v3.1-state-spec.md`，定义：
+  - 状态触发条件。
+  - 持续时间和退出条件。
+  - 第一轮视觉反馈。
+  - 优先级：`error > loading > success > reading > dragging > waking > hover > sleeping > idle`。
+- `PetWidget` 新增显示状态层：
+  - 功能状态 `error / loading / success` 优先。
+  - 其后为 `dragging / hover / idle`。
+- 新增 hover 原型：
+  - 鼠标进入后轻微上浮。
+  - 以 50ms 定时器做小幅呼吸缩放。
+  - 鼠标离开后停止动画，不调用 API。
+- 新增 dragging 原型：
+  - 拖动期间横向轻微拉伸、纵向压缩。
+  - 不改变现有拖动位置逻辑。
+- 新增 success 原型：
+  - 绿色成功色。
+  - 更明显笑脸。
+  - 约 1.15 秒短跳，结束后回到 hover 或 idle。
+- success 已接入：
+  - quick / explain / paragraph / full 完成。
+  - 文章概览完成。
+  - 文章逐段翻译完成。
+  - 文章难点完成。
+  - 运行期缓存命中。
+- 新增活动请求集合 `active_operations`：
+  - 每个请求用 `(mode, source_text)` 追踪。
+  - 多个请求并行时，一个先完成仍保持 loading。
+  - 最后一个成功才播放 success。
+  - error 优先于其他进行中请求的 success。
+- 短文本 `TranslationBridge` 增加 mode 和 source 回传，确保正确结束对应活动请求。
+- 错误恢复增加状态保护：如果 5 秒内开始了新任务，不会被旧定时器强制改回 idle。
+- 打开新长文时会关闭旧文章面板，清理旧文章活动状态，避免旧窗口和新内容错配。
+
+验证：
+
+- Python 语法和 diff 检查通过。
+- 状态优先级验证：`loading / error / success > dragging > hover > idle`。
+- success 1.15 秒结束恢复验证通过。
+- PetWidget 离屏渲染通过。
+- 两个并行文章请求验证：第一个成功后仍保持 loading，最后一个成功才进入 success。
+- error 与并行 success 验证：error 不被提前覆盖，恢复后正确进入 idle。
+- source-aware 短文本成功 / 失败 Bridge 验证通过。
+
+下一步：
+
+- 用户重启后测试鼠标移入的上浮 / 呼吸，以及任意翻译完成后的绿色跳跃。
+- 根据反馈调整幅度和持续时间，再实现 v3.1-B sleeping / waking。

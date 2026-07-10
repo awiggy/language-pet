@@ -108,8 +108,11 @@
 
 ## 后续：v3.1 宠物状态机
 
-- [ ] hover 轻微回应，不调用 API。
-- [ ] 翻译完成播放一次 success 动作。
+- [x] hover 轻微上浮 / 呼吸，不调用 API。
+- [x] 翻译、概览、逐段翻译和难点完成播放一次 success 跳跃。
+- [x] 拖动时增加最小压缩形变。
 - [ ] 长时间无操作进入 sleeping。
 - [ ] 新复制或鼠标交互触发 waking。
-- [ ] 保证 error / loading 高于 hover 等外观状态。
+- [x] 保证 error / loading / success 高于 dragging / hover。
+- [x] 多请求并行时 loading 不会被某个先完成的 success 提前覆盖。
+- [ ] 评估文章面板 reading 是否需要独立动画。

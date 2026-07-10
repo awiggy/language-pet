@@ -7,6 +7,7 @@ with a genuinely translucent, frameless, always-on-top Qt window.
 from __future__ import annotations
 
 import logging
+import math
 import os
 import signal
 import subprocess
@@ -73,8 +74,8 @@ except ImportError:  # direct launch: python src/qt_desk_pet.py
 
 
 class TranslationBridge(QObject):
-    succeeded = Signal(object)
-    failed = Signal(str)
+    succeeded = Signal(object, str)
+    failed = Signal(str, str, str)
 
 
 class ArticleOverviewBridge(QObject):
@@ -99,6 +100,7 @@ class PetWidget(QWidget):
     COLORS = {
         "idle": (QColor("#8587f8"), QColor("#aaa7ff")),
         "loading": (QColor("#f59e0b"), QColor("#ffc65c")),
+        "success": (QColor("#55c98a"), QColor("#a8efc0")),
         "error": (QColor("#737887"), QColor("#979cab")),
     }
 
@@ -106,6 +108,10 @@ class PetWidget(QWidget):
         super().__init__()
         self.state = "idle"
         self.drag_offset: QPoint | None = None
+        self.hovered = False
+        self.dragging = False
+        self.success_started_at = 0.0
+        self.success_duration_seconds = 1.15
         self.setFixedSize(92, 92)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setWindowFlags(
@@ -113,16 +119,75 @@ class PetWidget(QWidget):
             | Qt.WindowType.WindowStaysOnTopHint
         )
         self.setCursor(Qt.CursorShape.OpenHandCursor)
+        self.animation_timer = QTimer(self)
+        self.animation_timer.setInterval(50)
+        self.animation_timer.timeout.connect(self._tick_animation)
 
     def set_state(self, state: str) -> None:
         self.state = state if state in self.COLORS else "idle"
+        if self.state != "success":
+            self.success_started_at = 0.0
+        if self._display_state() in ("hover", "success"):
+            self._ensure_animation()
         self.update()
+
+    def play_success(self) -> None:
+        self.state = "success"
+        self.success_started_at = time.monotonic()
+        self._ensure_animation()
+        self.update()
+
+    def _display_state(self) -> str:
+        if self.state in ("error", "loading", "success"):
+            return self.state
+        if self.dragging:
+            return "dragging"
+        if self.hovered:
+            return "hover"
+        return "idle"
+
+    def _ensure_animation(self) -> None:
+        if not self.animation_timer.isActive():
+            self.animation_timer.start()
+
+    def _tick_animation(self) -> None:
+        if self.state == "success":
+            elapsed = time.monotonic() - self.success_started_at
+            if elapsed >= self.success_duration_seconds:
+                self.state = "idle"
+                self.success_started_at = 0.0
+        self.update()
+        if self._display_state() not in ("hover", "success"):
+            self.animation_timer.stop()
+
+    def _animation_transform(self, display_state: str) -> tuple[float, float, float]:
+        now = time.monotonic()
+        if display_state == "hover":
+            pulse = math.sin(now * 5.0)
+            return -2.0 - pulse * 0.8, 1.035 + pulse * 0.008, 1.035 + pulse * 0.008
+        if display_state == "success":
+            elapsed = max(0.0, now - self.success_started_at)
+            progress = min(1.0, elapsed / self.success_duration_seconds)
+            bounce = abs(math.sin(progress * math.pi * 2.5))
+            lift = -8.0 * bounce * (1.0 - progress * 0.25)
+            squash = math.sin(progress * math.pi)
+            return lift, 1.0 + squash * 0.07, 1.0 - squash * 0.035
+        if display_state == "dragging":
+            return 2.0, 1.08, 0.92
+        return 0.0, 1.0, 1.0
 
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        body, highlight = self.COLORS[self.state]
+        display_state = self._display_state()
+        color_state = display_state if display_state in self.COLORS else "idle"
+        body, highlight = self.COLORS[color_state]
         painter.setPen(Qt.PenStyle.NoPen)
+
+        offset_y, scale_x, scale_y = self._animation_transform(display_state)
+        painter.translate(46, 46 + offset_y)
+        painter.scale(scale_x, scale_y)
+        painter.translate(-46, -46)
 
         # Only the pet is painted. The rest of this frameless window stays clear.
         painter.setBrush(body)
@@ -141,21 +206,39 @@ class PetWidget(QWidget):
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.setPen(QPen(QColor("#ffffff"), 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         mouth = QPainterPath()
-        if self.state == "loading":
+        if display_state == "loading":
             painter.drawEllipse(QRectF(39, 52, 14, 21))
-        elif self.state == "error":
+        elif display_state == "error":
             mouth.moveTo(40, 65)
             mouth.quadTo(46, 57, 52, 65)
+            painter.drawPath(mouth)
+        elif display_state == "success":
+            mouth.moveTo(36, 56)
+            mouth.quadTo(46, 72, 56, 56)
             painter.drawPath(mouth)
         else:
             mouth.moveTo(39, 57)
             mouth.quadTo(46, 68, 53, 57)
             painter.drawPath(mouth)
 
+    def enterEvent(self, event) -> None:
+        self.hovered = True
+        if self.state == "idle":
+            self._ensure_animation()
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self.hovered = False
+        self.update()
+        super().leaveEvent(event)
+
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
             self.drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            self.dragging = True
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
+            self.update()
             event.accept()
         elif event.button() == Qt.MouseButton.RightButton:
             QApplication.quit()
@@ -167,7 +250,11 @@ class PetWidget(QWidget):
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
         self.drag_offset = None
+        self.dragging = False
         self.setCursor(Qt.CursorShape.OpenHandCursor)
+        if self.hovered and self.state == "idle":
+            self._ensure_animation()
+        self.update()
         event.accept()
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
@@ -656,6 +743,7 @@ class QtDeskPet(QObject):
         self.current_article_text = ""
         self.current_article_word_count = 0
         self.last_trigger_at = 0.0
+        self.active_operations: set[tuple[str, str]] = set()
         self.result_cache: dict[tuple[str, str], TranslationResult] = {}
         self.bubble: BubbleWidget | None = None
         self.article_panel: ArticlePanel | None = None
@@ -737,6 +825,8 @@ class QtDeskPet(QObject):
         word_count = count_english_words(candidate)
         logging.info("qt_clipboard_trigger chars=%s words=%s", len(candidate), word_count)
         if word_count > PARAGRAPH_EXPLAIN_MAX_WORDS:
+            if self.article_panel is not None:
+                self.article_panel.close()
             self.current_text = ""
             self.current_word_count = 0
             self.current_article_text = candidate[:ARTICLE_INPUT_MAX_CHARS]
@@ -751,7 +841,7 @@ class QtDeskPet(QObject):
                     f"这次复制了约 {word_count} 个英文词。\n"
                     "我不会自动处理整篇内容；需要时可以打开文章模式。"
                 )
-            self.pet.set_state("idle")
+            self.pet.set_state("loading" if self.active_operations else "idle")
             self._show_bubble(
                 TranslationResult(
                     "article_offer",
@@ -765,7 +855,7 @@ class QtDeskPet(QObject):
         self.current_text = candidate[:MAX_INPUT_CHARS]
         self.current_word_count = word_count
         if word_count > AUTO_QUICK_MAX_WORDS:
-            self.pet.set_state("idle")
+            self.pet.set_state("loading" if self.active_operations else "idle")
             self._show_bubble(
                 TranslationResult(
                     "system",
@@ -775,16 +865,45 @@ class QtDeskPet(QObject):
             return
         self._start_translation(self.current_text, "quick")
 
+    def _begin_operation(self, mode: str, source_text: str) -> bool:
+        key = (mode, source_text)
+        if key in self.active_operations:
+            return False
+        self.active_operations.add(key)
+        self.pet.set_state("loading")
+        return True
+
+    def _finish_operation(self, mode: str, source_text: str, outcome: str) -> bool:
+        key = (mode, source_text)
+        if key not in self.active_operations:
+            return False
+        self.active_operations.remove(key)
+        if outcome == "error":
+            self.pet.set_state("error")
+        elif self.pet.state != "error":
+            if self.active_operations:
+                self.pet.set_state("loading")
+            else:
+                self.pet.play_success()
+        return True
+
+    def _show_cached_success(self) -> None:
+        if self.active_operations:
+            self.pet.set_state("loading")
+        else:
+            self.pet.play_success()
+
     def _start_translation(self, text: str, mode: str) -> None:
         cached_result = self.result_cache.get((mode, text))
         if cached_result is not None:
             logging.info("qt_cache_hit mode=%s chars=%s", mode, len(text))
-            self.pet.set_state("idle")
+            self._show_cached_success()
             self._show_bubble(cached_result)
             self._notify_result(cached_result)
             return
 
-        self.pet.set_state("loading")
+        if not self._begin_operation(mode, text):
+            return
         if mode == "quick":
             self._show_bubble(TranslationResult("system", LOADING_MESSAGE))
         elif mode == "explain":
@@ -799,10 +918,10 @@ class QtDeskPet(QObject):
         try:
             result = self.client.translate(text, mode)
             self.result_cache[(mode, text)] = result
-            self.bridge.succeeded.emit(result)
+            self.bridge.succeeded.emit(result, text)
         except Exception as exc:
             logging.exception("qt_translation_failed mode=%s", mode)
-            self.bridge.failed.emit(self._friendly_error_text(exc))
+            self.bridge.failed.emit(mode, text, self._friendly_error_text(exc))
 
     def _start_article_overview(self) -> None:
         if self.article_panel is None or not self.current_article_text:
@@ -812,12 +931,13 @@ class QtDeskPet(QObject):
         cached_result = self.result_cache.get(("article_overview", source_text))
         if cached_result is not None:
             logging.info("qt_cache_hit mode=article_overview chars=%s", len(source_text))
-            self.pet.set_state("idle")
+            self._show_cached_success()
             self.article_panel.set_overview_result(cached_result.text)
             return
 
         self.article_panel.set_overview_loading()
-        self.pet.set_state("loading")
+        if not self._begin_operation("article_overview", source_text):
+            return
         logging.info(
             "qt_article_overview_requested chars=%s words=%s",
             len(source_text),
@@ -842,18 +962,18 @@ class QtDeskPet(QObject):
             )
 
     def _article_overview_succeeded(self, source_text: str, result_text: str) -> None:
+        self._finish_operation("article_overview", source_text, "success")
         if source_text != self.current_article_text or self.article_panel is None:
             logging.info("qt_article_overview_stale_result_ignored chars=%s", len(source_text))
             return
-        self.pet.set_state("idle")
         self.article_panel.set_overview_result(result_text)
         logging.info("qt_article_overview_success chars=%s", len(result_text))
 
     def _article_overview_failed(self, source_text: str, message: str) -> None:
+        self._finish_operation("article_overview", source_text, "error")
         if source_text != self.current_article_text or self.article_panel is None:
             logging.info("qt_article_overview_stale_error_ignored chars=%s", len(source_text))
             return
-        self.pet.set_state("error")
         self.article_panel.set_overview_error(message)
         QTimer.singleShot(
             5000,
@@ -866,7 +986,7 @@ class QtDeskPet(QObject):
             and self.article_panel is not None
             and self.pet.state == "error"
         ):
-            self.pet.set_state("idle")
+            self.pet.set_state("loading" if self.active_operations else "idle")
 
     def _start_article_translation(self) -> None:
         if self.article_panel is None or not self.current_article_text:
@@ -886,12 +1006,13 @@ class QtDeskPet(QObject):
         cached_result = self.result_cache.get(("article_translation", source_text))
         if cached_result is not None:
             logging.info("qt_cache_hit mode=article_translation chars=%s", len(source_text))
-            self.pet.set_state("idle")
+            self._show_cached_success()
             self.article_panel.set_translation_result(cached_result.text, len(paragraphs))
             return
 
         self.article_panel.set_translation_loading(len(paragraphs))
-        self.pet.set_state("loading")
+        if not self._begin_operation("article_translation", source_text):
+            return
         logging.info(
             "qt_article_translation_requested chars=%s paragraphs=%s",
             len(source_text),
@@ -970,15 +1091,16 @@ class QtDeskPet(QObject):
     ) -> None:
         if source_text != self.current_article_text or self.article_panel is None:
             return
-        self.pet.set_state("loading")
+        if self.pet.state != "error":
+            self.pet.set_state("loading")
         self.article_panel.set_translation_progress(completed, total, partial_text)
 
     def _article_translation_succeeded(self, source_text: str, result_text: str) -> None:
+        self._finish_operation("article_translation", source_text, "success")
         if source_text != self.current_article_text or self.article_panel is None:
             logging.info("qt_article_translation_stale_result_ignored chars=%s", len(source_text))
             return
         total = len(split_article_paragraphs(source_text))
-        self.pet.set_state("idle")
         self.article_panel.set_translation_result(result_text, total)
         logging.info("qt_article_translation_success chars=%s paragraphs=%s", len(result_text), total)
 
@@ -990,10 +1112,10 @@ class QtDeskPet(QObject):
         completed: int,
         total: int,
     ) -> None:
+        self._finish_operation("article_translation", source_text, "error")
         if source_text != self.current_article_text or self.article_panel is None:
             logging.info("qt_article_translation_stale_error_ignored chars=%s", len(source_text))
             return
-        self.pet.set_state("error")
         self.article_panel.set_translation_error(
             message,
             partial_text,
@@ -1013,12 +1135,13 @@ class QtDeskPet(QObject):
         cached_result = self.result_cache.get(("article_difficulty", source_text))
         if cached_result is not None:
             logging.info("qt_cache_hit mode=article_difficulty chars=%s", len(source_text))
-            self.pet.set_state("idle")
+            self._show_cached_success()
             self.article_panel.set_difficulty_result(cached_result.text)
             return
 
         self.article_panel.set_difficulty_loading()
-        self.pet.set_state("loading")
+        if not self._begin_operation("article_difficulty", source_text):
+            return
         logging.info(
             "qt_article_difficulty_requested chars=%s words=%s",
             len(source_text),
@@ -1043,34 +1166,40 @@ class QtDeskPet(QObject):
             )
 
     def _article_difficulty_succeeded(self, source_text: str, result_text: str) -> None:
+        self._finish_operation("article_difficulty", source_text, "success")
         if source_text != self.current_article_text or self.article_panel is None:
             logging.info("qt_article_difficulty_stale_result_ignored chars=%s", len(source_text))
             return
-        self.pet.set_state("idle")
         self.article_panel.set_difficulty_result(result_text)
         logging.info("qt_article_difficulty_success chars=%s", len(result_text))
 
     def _article_difficulty_failed(self, source_text: str, message: str) -> None:
+        self._finish_operation("article_difficulty", source_text, "error")
         if source_text != self.current_article_text or self.article_panel is None:
             logging.info("qt_article_difficulty_stale_error_ignored chars=%s", len(source_text))
             return
-        self.pet.set_state("error")
         self.article_panel.set_difficulty_error(message)
         QTimer.singleShot(
             5000,
             lambda: self._restore_article_pet_after_error(source_text),
         )
 
-    def _translation_succeeded(self, result: TranslationResult) -> None:
+    def _translation_succeeded(self, result: TranslationResult, source_text: str) -> None:
         logging.info("qt_translation_success mode=%s text=%r", result.mode, result.text[:120])
-        self.pet.set_state("idle")
+        if not self._finish_operation(result.mode, source_text, "success"):
+            return
         self._show_bubble(result)
         self._notify_result(result)
 
-    def _translation_failed(self, message: str) -> None:
-        self.pet.set_state("error")
+    def _translation_failed(self, mode: str, source_text: str, message: str) -> None:
+        if not self._finish_operation(mode, source_text, "error"):
+            return
         self._show_bubble(TranslationResult("error", message))
-        QTimer.singleShot(5000, lambda: self.pet.set_state("idle"))
+        QTimer.singleShot(5000, self._restore_pet_after_error)
+
+    def _restore_pet_after_error(self) -> None:
+        if self.pet.state == "error":
+            self.pet.set_state("loading" if self.active_operations else "idle")
 
     @staticmethod
     def _friendly_error_text(exc: Exception) -> str:
@@ -1186,10 +1315,16 @@ class QtDeskPet(QObject):
         self._start_article_overview()
 
     def _article_panel_closed(self) -> None:
+        closed_source = self.current_article_text
+        self.active_operations = {
+            operation
+            for operation in self.active_operations
+            if operation[1] != closed_source
+        }
         self.article_panel = None
         self.current_article_text = ""
         self.current_article_word_count = 0
-        self.pet.set_state("idle")
+        self.pet.set_state("loading" if self.active_operations else "idle")
         logging.info("qt_article_panel_closed")
 
     @staticmethod

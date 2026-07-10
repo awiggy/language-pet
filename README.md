@@ -11,6 +11,7 @@
 - v3.0 完整记录：`docs/releases/v3.0.md`
 - v3 功能边界：`docs/v3-spec.md`
 - v3 实际进度：`docs/v3-progress.md`
+- v3.1 状态机：`docs/v3.1-state-spec.md`
 
 当前目标不是重做一个很大的聊天英语助手，而是在已经跑通的桌宠翻译原型上，保留快速阅读体验，再增加一个按需触发的解释模式。
 
