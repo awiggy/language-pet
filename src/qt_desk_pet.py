@@ -22,7 +22,7 @@ except ImportError:  # pragma: no cover - non-macOS fallback
     NSPasteboardTypeString = None
 
 from PySide6.QtCore import QObject, QPoint, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPainterPath, QPen, QTextCursor
+from PySide6.QtGui import QColor, QCursor, QFont, QMouseEvent, QPainter, QPainterPath, QPen, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -111,7 +111,7 @@ class PetWidget(QWidget):
         self.hovered = False
         self.dragging = False
         self.success_started_at = 0.0
-        self.success_duration_seconds = 1.15
+        self.success_duration_seconds = 1.6
         self.setFixedSize(92, 92)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setWindowFlags(
@@ -122,12 +122,19 @@ class PetWidget(QWidget):
         self.animation_timer = QTimer(self)
         self.animation_timer.setInterval(50)
         self.animation_timer.timeout.connect(self._tick_animation)
+        # macOS may keep an always-on-top window visible while withholding
+        # enter/leave events until its application is activated. Polling the
+        # global cursor keeps hover feedback working over inactive apps.
+        self.hover_poll_timer = QTimer(self)
+        self.hover_poll_timer.setInterval(80)
+        self.hover_poll_timer.timeout.connect(self._poll_global_hover)
+        self.hover_poll_timer.start()
 
     def set_state(self, state: str) -> None:
         self.state = state if state in self.COLORS else "idle"
         if self.state != "success":
             self.success_started_at = 0.0
-        if self._display_state() in ("hover", "success"):
+        if self._display_state() in ("hover", "loading", "success"):
             self._ensure_animation()
         self.update()
 
@@ -157,14 +164,31 @@ class PetWidget(QWidget):
                 self.state = "idle"
                 self.success_started_at = 0.0
         self.update()
-        if self._display_state() not in ("hover", "success"):
+        if self._display_state() not in ("hover", "loading", "success"):
             self.animation_timer.stop()
+
+    def _poll_global_hover(self) -> None:
+        cursor = self.mapFromGlobal(QCursor.pos())
+        dx = cursor.x() - self.width() / 2
+        dy = cursor.y() - self.height() / 2
+        inside_pet = self.rect().contains(cursor) and dx * dx + dy * dy <= 42 * 42
+        if inside_pet == self.hovered:
+            return
+        self.hovered = inside_pet
+        if inside_pet:
+            self.setCursor(Qt.CursorShape.OpenHandCursor)
+            if self.state == "idle":
+                self._ensure_animation()
+        self.update()
 
     def _animation_transform(self, display_state: str) -> tuple[float, float, float]:
         now = time.monotonic()
         if display_state == "hover":
             pulse = math.sin(now * 5.0)
             return -2.0 - pulse * 0.8, 1.035 + pulse * 0.008, 1.035 + pulse * 0.008
+        if display_state == "loading":
+            pulse = math.sin(now * 4.2)
+            return -1.6 - pulse * 1.1, 1.0 + pulse * 0.018, 1.0 - pulse * 0.012
         if display_state == "success":
             elapsed = max(0.0, now - self.success_started_at)
             progress = min(1.0, elapsed / self.success_duration_seconds)
@@ -236,15 +260,20 @@ class PetWidget(QWidget):
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
             self.drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
-            self.dragging = True
-            self.setCursor(Qt.CursorShape.ClosedHandCursor)
-            self.update()
+            # A click or double-click is not a drag. Delay the closed-hand
+            # cursor and squash animation until the pointer actually moves.
+            self.dragging = False
+            self.setCursor(Qt.CursorShape.OpenHandCursor)
             event.accept()
         elif event.button() == Qt.MouseButton.RightButton:
             QApplication.quit()
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         if self.drag_offset is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            if not self.dragging:
+                self.dragging = True
+                self.setCursor(Qt.CursorShape.ClosedHandCursor)
+                self.update()
             self.move(event.globalPosition().toPoint() - self.drag_offset)
             event.accept()
 
