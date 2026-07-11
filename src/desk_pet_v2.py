@@ -144,6 +144,11 @@ def build_multilingual_quick_prompt(
             f"只返回两行：翻译：... 要点：..."
             f"第一行用自然{target_name}完整翻译；第二行用{support_name}提示一个重要的语气或表达。"
         )
+    if support != target_language:
+        output_rule += (
+            f"第二行除必要的原文词组外，只能使用{support_name}，"
+            f"不得改用{target_name}；这是必须遵守的双语输出格式。"
+        )
     return (
         f"你是简洁、准确的{source_name}转{target_name}助手。"
         "用户正在快速阅读短文本，不需要背景扩展或语言课程。"
@@ -556,6 +561,28 @@ def multilingual_mode_profile(mode: str, prefix: str) -> tuple[str, str, str] | 
     return match.group(1), match.group(2), match.group(3)
 
 
+def quick_support_language_matches(text: str, support_language: str) -> bool:
+    """Reject clear script mismatches in the helper line without a language API call."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if len(lines) < 2:
+        return False
+    note = lines[1]
+    hangul = len(re.findall(r"[\uac00-\ud7af]", note))
+    kana = len(re.findall(r"[\u3040-\u30ff]", note))
+    han = len(re.findall(r"[\u3400-\u4dbf\u4e00-\u9fff]", note))
+    latin = len(re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿŒœÆæ]", note))
+    if support_language == "ko":
+        return hangul >= 2
+    if support_language == "ja":
+        return kana >= 1
+    if support_language == "zh":
+        return han >= 2 and hangul == 0 and kana == 0
+    if support_language in ("en", "fr"):
+        cjk = hangul + kana + han
+        return latin >= 3 and cjk <= max(4, latin // 4)
+    return True
+
+
 def is_quick_translation_mode(mode: str) -> bool:
     return quick_mode_languages(mode) is not None
 
@@ -898,27 +925,55 @@ class DeepSeekClient:
             if article_overview_profile
             else (340 if paragraph_profile else (220 if quick_profile else 90)),
         )
-        payload = json.dumps(
-            {
-                "model": self.model,
-                "messages": [
-                    {"role": "system", "content": prompt},
-                    {"role": "user", "content": user_content},
-                ],
-                "max_tokens": max_tokens,
-                "temperature": 0.3 if mode == "article_difficulty" else (0.2 if is_quick_translation_mode(mode) or mode in ("full", "article_translation") else (0.35 if mode == "article_overview" or article_overview_profile else 0.6)),
-            }
-        ).encode()
-
-        request = urllib.request.Request(API_URL, data=payload)
-        request.add_header("Content-Type", "application/json")
-        request.add_header("Authorization", f"Bearer {self.api_key}")
-
         timeout_seconds = 25 if mode in ("article_overview", "article_translation", "article_difficulty") or article_overview_profile else 12
-        with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
-            body = json.loads(response.read())
-            content = body["choices"][0]["message"]["content"]
-            return TranslationResult(mode=mode, text=format_result_text(mode, content))
+        attempts = 2 if quick_profile and quick_profile[1] != quick_profile[2] else 1
+        content = ""
+        for attempt in range(attempts):
+            attempt_prompt = prompt
+            if attempt and quick_profile:
+                support_name = LANGUAGE_NAMES_ZH[quick_profile[2]]
+                target_name = LANGUAGE_NAMES_ZH[quick_profile[1]]
+                attempt_prompt += (
+                    f"上一次回答违反了格式：第二行误用了{target_name}。"
+                    f"这次第二行必须只用{support_name}；不要翻译成{target_name}，不要省略第二行。"
+                )
+            payload = json.dumps(
+                {
+                    "model": self.model,
+                    "messages": [
+                        {"role": "system", "content": attempt_prompt},
+                        {"role": "user", "content": user_content},
+                    ],
+                    "max_tokens": max_tokens,
+                    "temperature": 0.3 if mode == "article_difficulty" else (0.2 if is_quick_translation_mode(mode) or mode in ("full", "article_translation") else (0.35 if mode == "article_overview" or article_overview_profile else 0.6)),
+                }
+            ).encode()
+            request = urllib.request.Request(API_URL, data=payload)
+            request.add_header("Content-Type", "application/json")
+            request.add_header("Authorization", f"Bearer {self.api_key}")
+            with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
+                body = json.loads(response.read())
+                content = body["choices"][0]["message"]["content"]
+            if not quick_profile or quick_support_language_matches(content, quick_profile[2]):
+                return TranslationResult(mode=mode, text=format_result_text(mode, content))
+            logging.warning(
+                "quick_support_language_mismatch mode=%s expected=%s attempt=%s",
+                mode,
+                quick_profile[2],
+                attempt + 1,
+            )
+
+        fallback_notes = {
+            "zh": "未能可靠生成第二语言提示，请重新复制一次。",
+            "en": "The secondary-language note could not be generated reliably. Please copy the text again.",
+            "ja": "第二言語のメモを正しく生成できませんでした。もう一度コピーしてください。",
+            "ko": "보조 언어 메모를 올바르게 생성하지 못했습니다. 다시 복사해 주세요.",
+            "fr": "La note dans la langue secondaire n’a pas pu être générée correctement. Veuillez recopier le texte.",
+        }
+        first_line = next((line.strip() for line in content.splitlines() if line.strip()), "")
+        note_label = "表达提示" if quick_profile and quick_profile[1] == "en" else "要点"
+        repaired_content = f"{first_line}\n{note_label}：{fallback_notes[quick_profile[2]]}"
+        return TranslationResult(mode=mode, text=format_result_text(mode, repaired_content))
 
 
 def load_api_key() -> str:
