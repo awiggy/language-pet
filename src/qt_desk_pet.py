@@ -21,13 +21,14 @@ except ImportError:  # pragma: no cover - non-macOS fallback
     NSPasteboard = None
     NSPasteboardTypeString = None
 
-from PySide6.QtCore import QObject, QPoint, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QCursor, QFont, QMouseEvent, QPainter, QPainterPath, QPen, QTextCursor
+from PySide6.QtCore import QObject, QPoint, QRectF, QSettings, Qt, QTimer, Signal
+from PySide6.QtGui import QActionGroup, QColor, QCursor, QFont, QMouseEvent, QPainter, QPainterPath, QPen, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QPushButton,
     QTabWidget,
     QTextEdit,
@@ -39,6 +40,7 @@ try:
     from .desk_pet_v2 import (
         ARTICLE_INPUT_MAX_CHARS,
         AUTO_QUICK_MAX_CJK_CHARS,
+        AUTO_QUICK_MAX_MULTILINGUAL_UNITS,
         AUTO_QUICK_MAX_WORDS,
         CLIPBOARD_MISSING_MESSAGE,
         LOADING_MESSAGE,
@@ -50,16 +52,23 @@ try:
         DeepSeekClient,
         MissingAPIKeyError,
         TranslationResult,
+        choose_target_language,
         count_cjk_characters,
         count_english_words,
+        count_source_units,
         detect_text_language,
+        is_quick_translation_mode,
         load_api_key,
+        quick_mode_languages,
         split_article_paragraphs,
+        translation_direction_label,
+        translation_mode_for,
     )
 except ImportError:  # direct launch: python src/qt_desk_pet.py
     from desk_pet_v2 import (
         ARTICLE_INPUT_MAX_CHARS,
         AUTO_QUICK_MAX_CJK_CHARS,
+        AUTO_QUICK_MAX_MULTILINGUAL_UNITS,
         AUTO_QUICK_MAX_WORDS,
         CLIPBOARD_MISSING_MESSAGE,
         LOADING_MESSAGE,
@@ -71,11 +80,17 @@ except ImportError:  # direct launch: python src/qt_desk_pet.py
         DeepSeekClient,
         MissingAPIKeyError,
         TranslationResult,
+        choose_target_language,
         count_cjk_characters,
         count_english_words,
+        count_source_units,
         detect_text_language,
+        is_quick_translation_mode,
         load_api_key,
+        quick_mode_languages,
         split_article_paragraphs,
+        translation_direction_label,
+        translation_mode_for,
     )
 
 
@@ -102,6 +117,7 @@ class ArticleDifficultyBridge(QObject):
 
 class PetWidget(QWidget):
     double_clicked = Signal()
+    preferred_target_changed = Signal(str)
 
     COLORS = {
         "idle": (QColor("#8587f8"), QColor("#aaa7ff")),
@@ -125,6 +141,7 @@ class PetWidget(QWidget):
         self.waking_duration_seconds = 0.8
         self.success_started_at = 0.0
         self.success_duration_seconds = 1.6
+        self.preferred_target_language = "zh"
         self.setFixedSize(92, 92)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setWindowFlags(
@@ -152,6 +169,38 @@ class PetWidget(QWidget):
         if self._display_state() in ("hover", "loading", "success", "sleeping", "waking"):
             self._ensure_animation()
         self.update()
+
+    def set_preferred_target_language(self, language: str) -> None:
+        self.preferred_target_language = language if language in ("zh", "en") else "zh"
+
+    def _build_context_menu(self) -> QMenu:
+        menu = QMenu(self)
+        target_menu = menu.addMenu("首选目标语言")
+        action_group = QActionGroup(menu)
+        action_group.setExclusive(True)
+        chinese_action = target_menu.addAction("中文")
+        english_action = target_menu.addAction("English")
+        for action, language in ((chinese_action, "zh"), (english_action, "en")):
+            action.setCheckable(True)
+            action.setChecked(self.preferred_target_language == language)
+            action_group.addAction(action)
+        chinese_action.triggered.connect(
+            lambda _checked=False: self.preferred_target_changed.emit("zh")
+        )
+        english_action.triggered.connect(
+            lambda _checked=False: self.preferred_target_changed.emit("en")
+        )
+        menu.addSeparator()
+        quit_action = menu.addAction("退出桌宠")
+        quit_action.triggered.connect(QApplication.quit)
+        # Keep Python wrappers alive for the lifetime of the native menu.
+        menu._target_menu = target_menu
+        menu._action_group = action_group
+        menu._target_actions = (chinese_action, english_action)
+        return menu
+
+    def _show_context_menu(self, global_position: QPoint) -> None:
+        self._build_context_menu().exec(global_position)
 
     def play_success(self) -> None:
         self.note_activity("success")
@@ -347,7 +396,9 @@ class PetWidget(QWidget):
             self.setCursor(Qt.CursorShape.OpenHandCursor)
             event.accept()
         elif event.button() == Qt.MouseButton.RightButton:
-            QApplication.quit()
+            self.note_activity("context_menu")
+            self._show_context_menu(event.globalPosition().toPoint())
+            event.accept()
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         if self.drag_offset is not None and event.buttons() & Qt.MouseButton.LeftButton:
@@ -396,10 +447,12 @@ class BubbleWidget(QFrame):
             QLabel { background: transparent; }
             """
         )
+        quick_languages = quick_mode_languages(result.mode)
+        english_result = bool(quick_languages and quick_languages[1] == "en")
         self.setMaximumWidth(
             560
             if result.mode == "full"
-            else (520 if result.mode == "paragraph" else (470 if result.mode == "quick_zh_en" else 370))
+            else (520 if result.mode == "paragraph" else (470 if english_result else 370))
         )
 
         titles = {
@@ -413,6 +466,9 @@ class BubbleWidget(QFrame):
             "error": ("需要处理一下", "我先暂停这次请求"),
         }
         title, subtitle = titles.get(result.mode, ("桌宠助手", ""))
+        if quick_languages and result.mode not in titles:
+            title = translation_direction_label(result.mode)
+            subtitle = "翻译完成，可以继续阅读" if quick_languages[1] == "zh" else "英文表达已经生成"
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 14, 18, 14)
@@ -426,7 +482,7 @@ class BubbleWidget(QFrame):
         body.setMinimumWidth(
             420
             if result.mode == "full"
-            else (390 if result.mode == "paragraph" else (350 if result.mode == "quick_zh_en" else 270))
+            else (390 if result.mode == "paragraph" else (350 if english_result else 270))
         )
         layout.addSpacing(5)
         layout.addWidget(body)
@@ -440,6 +496,8 @@ class BubbleWidget(QFrame):
             )
         elif result.mode == "quick_zh_en" and has_source:
             footer = "复制新的中文或英文会再次触发"
+        elif quick_languages and has_source:
+            footer = "右键桌宠可切换首选目标语言"
         elif result.mode == "error":
             footer = "可检查网络、API key 或稍后重试"
         if result.mode == "quick" and has_source:
@@ -872,11 +930,16 @@ class QtDeskPet(QObject):
         self.result_cache: dict[tuple[str, str], TranslationResult] = {}
         self.bubble: BubbleWidget | None = None
         self.article_panel: ArticlePanel | None = None
+        self.settings = QSettings("Shuke", "EnglishPet")
+        stored_target = str(self.settings.value("preferred_target_language", "zh"))
+        self.preferred_target_language = stored_target if stored_target in ("zh", "en") else "zh"
         self.bubble_timer = QTimer(self)
         self.bubble_timer.setSingleShot(True)
         self.bubble_timer.timeout.connect(self._dismiss_bubble)
 
         self.pet = PetWidget()
+        self.pet.set_preferred_target_language(self.preferred_target_language)
+        self.pet.preferred_target_changed.connect(self._set_preferred_target_language)
         screen = app.primaryScreen().availableGeometry()
         self.pet.move(screen.right() - self.pet.width() - 24, screen.bottom() - self.pet.height() - 24)
         self.pet.double_clicked.connect(self._show_demo)
@@ -896,6 +959,22 @@ class QtDeskPet(QObject):
             logging.info("qt_clipboard_backend qt_data_changed")
         QTimer.singleShot(250, lambda: self._show_bubble(TranslationResult("system", STARTUP_HINT)))
         logging.info("qt_desk_pet_start pid=%s", os.getpid())
+
+    def _set_preferred_target_language(self, language: str) -> None:
+        normalized = language if language in ("zh", "en") else "zh"
+        self.preferred_target_language = normalized
+        self.pet.set_preferred_target_language(normalized)
+        self.pet.note_activity("target_language")
+        self.settings.setValue("preferred_target_language", normalized)
+        self.settings.sync()
+        label = "中文" if normalized == "zh" else "English"
+        logging.info("qt_preferred_target_language language=%s", normalized)
+        self._show_bubble(
+            TranslationResult(
+                "system",
+                f"首选目标语言已切换为 {label}。\n中文和英文仍会自动双向；日、韩、法将优先翻成 {label}。",
+            )
+        )
 
     @staticmethod
     def _claim_single_instance() -> None:
@@ -971,6 +1050,46 @@ class QtDeskPet(QObject):
                 )
                 return
             self._start_translation(self.current_text, "quick_zh_en")
+            return
+
+        if source_language in ("ja", "ko", "fr"):
+            unit_count = count_source_units(candidate, source_language)
+            unit_limit = (
+                AUTO_QUICK_MAX_WORDS
+                if source_language == "fr"
+                else AUTO_QUICK_MAX_MULTILINGUAL_UNITS
+            )
+            target_language = choose_target_language(
+                source_language,
+                self.preferred_target_language,
+            )
+            mode = translation_mode_for(source_language, target_language)
+            self.current_text = candidate[:MAX_INPUT_CHARS]
+            self.current_source_language = source_language
+            self.current_word_count = unit_count
+            if self.article_panel is None:
+                self.current_article_text = ""
+                self.current_article_word_count = 0
+            logging.info(
+                "qt_clipboard_trigger language=%s target=%s chars=%s units=%s",
+                source_language,
+                target_language,
+                len(candidate),
+                unit_count,
+            )
+            if unit_count > unit_limit:
+                source_label = {"ja": "日文", "ko": "韩文", "fr": "法文"}[source_language]
+                unit_label = "词" if source_language == "fr" else "字符"
+                self.pet.set_state("loading" if self.active_operations else "idle")
+                self._show_bubble(
+                    TranslationResult(
+                        "system",
+                        f"这段约 {unit_count} 个{source_label}{unit_label}，超过当前多语言速读范围。\n"
+                        "第一版先不自动调用；可以分成较短段落复制。",
+                    )
+                )
+                return
+            self._start_translation(self.current_text, mode)
             return
 
         word_count = count_english_words(candidate)
@@ -1060,7 +1179,7 @@ class QtDeskPet(QObject):
 
         if not self._begin_operation(mode, text):
             return
-        if mode in ("quick", "quick_zh_en"):
+        if is_quick_translation_mode(mode):
             self._show_bubble(TranslationResult("system", LOADING_MESSAGE))
         elif mode == "explain":
             self._show_bubble(TranslationResult("system", "正在解释这段英文…"))
@@ -1376,6 +1495,7 @@ class QtDeskPet(QObject):
             self._request_explain()
             return
         self.current_text = "demo"
+        self.current_source_language = "en"
         self._show_bubble(
             TranslationResult(
                 "quick",
@@ -1401,7 +1521,7 @@ class QtDeskPet(QObject):
         self.bubble.show()
         self.bubble.raise_()
         duration_ms = self._bubble_duration_ms(result)
-        if result.mode in ("quick", "quick_zh_en") and self.current_text:
+        if is_quick_translation_mode(result.mode) and self.current_text:
             duration_ms = max(duration_ms, 6000)
         logging.info(
             "qt_bubble_duration mode=%s chars=%s duration_ms=%s",
@@ -1415,11 +1535,11 @@ class QtDeskPet(QObject):
         if not self.current_text:
             self._show_bubble(TranslationResult("system", "还没有可解释的英文。先复制一段英文试试。"))
             return
-        if self.current_source_language == "zh":
+        if self.current_source_language != "en":
             self._show_bubble(
                 TranslationResult(
                     "system",
-                    "当前中译英第一版先提供速读结果。中文表达解释和改写会在后续小版本补充。",
+                    "当前多语言第一版先提供速读结果。深入解释和改写会在后续小版本补充。",
                 )
             )
             return
@@ -1437,11 +1557,11 @@ class QtDeskPet(QObject):
         if not self.current_text:
             self._show_bubble(TranslationResult("system", "还没有可以翻译的原文。先复制一段英文试试。"))
             return
-        if self.current_source_language == "zh":
+        if self.current_source_language != "en":
             self._show_bubble(
                 TranslationResult(
                     "system",
-                    "当前中译英第一版只处理短文本，较长中文内容请先分段复制。",
+                    "当前多语言第一版只处理短文本，较长内容请先分段复制。",
                 )
             )
             return
@@ -1515,8 +1635,12 @@ class QtDeskPet(QObject):
             return 25000
         if result.mode == "article_offer":
             return 15000
-        if result.mode == "quick_zh_en":
-            return 6000 if len(result.text) <= 120 else 8000
+        if is_quick_translation_mode(result.mode) and result.mode != "quick":
+            if len(result.text) <= 120:
+                return 6000
+            if len(result.text) <= 300:
+                return 10000
+            return 15000
         return 3000 if len(result.text) <= 60 else 5000
 
     def _dismiss_bubble(self) -> None:
@@ -1534,7 +1658,12 @@ class QtDeskPet(QObject):
             "quick_zh_en": "中译英完成",
             "paragraph": "段落解释",
             "full": "完整翻译",
-        }.get(result.mode, "解释结果")
+        }.get(
+            result.mode,
+            translation_direction_label(result.mode)
+            if is_quick_translation_mode(result.mode)
+            else "解释结果",
+        )
         script = f'display notification "{body}" with title "语言桌宠" subtitle "{subtitle}"'
         try:
             subprocess.run(["osascript", "-e", script], check=False)

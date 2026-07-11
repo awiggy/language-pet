@@ -21,6 +21,12 @@ def parse_args() -> argparse.Namespace:
         choices=(
             "quick",
             "quick_zh_en",
+            "quick_ja_zh",
+            "quick_ja_en",
+            "quick_ko_zh",
+            "quick_ko_en",
+            "quick_fr_zh",
+            "quick_fr_en",
             "explain",
             "paragraph",
             "full",
@@ -29,7 +35,7 @@ def parse_args() -> argparse.Namespace:
             "article_difficulty",
         ),
         default="quick",
-        help="选择 quick / quick_zh_en / explain / paragraph / full / article_overview / article_translation / article_difficulty",
+        help="选择 quick / quick_zh_en / quick_ja_zh / quick_ja_en / quick_ko_zh / quick_ko_en / quick_fr_zh / quick_fr_en / explain / paragraph / full / article_*",
     )
     parser.add_argument(
         "--text",

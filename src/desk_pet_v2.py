@@ -72,7 +72,8 @@ MIN_TRIGGER_INTERVAL_SECONDS = 1.5
 AUTO_QUICK_MAX_WORDS = 80
 PARAGRAPH_EXPLAIN_MAX_WORDS = 180
 AUTO_QUICK_MAX_CJK_CHARS = 120
-STARTUP_HINT = "语言桌宠已启动。复制英文或中文会自动识别并速读翻译；英文可双击解释，右键关闭。"
+AUTO_QUICK_MAX_MULTILINGUAL_UNITS = 120
+STARTUP_HINT = "语言桌宠已启动。复制支持语言会自动识别并速读翻译；英文可双击解释，右键设置或退出。"
 LOADING_MESSAGE = "已读取剪贴板，正在翻译…"
 CLIPBOARD_MISSING_MESSAGE = "当前环境缺少剪贴板依赖，暂时无法自动读取复制内容。"
 
@@ -94,6 +95,36 @@ QUICK_ZH_EN_PROMPT = (
     "不要提供多个版本，不要例句，不要背景扩展。"
     "短句保持简洁；较长内容也不要总结或删减。"
 )
+
+LANGUAGE_NAMES_ZH = {
+    "zh": "中文",
+    "en": "英文",
+    "ja": "日文",
+    "ko": "韩文",
+    "fr": "法文",
+}
+
+
+def build_multilingual_quick_prompt(source_language: str, target_language: str) -> str:
+    source_name = LANGUAGE_NAMES_ZH[source_language]
+    target_name = LANGUAGE_NAMES_ZH[target_language]
+    if target_language == "zh":
+        output_rule = (
+            "只返回两行：翻译：... 要点：..."
+            "第一行用自然简体中文完整翻译；第二行只提示一个影响理解的语气或表达。"
+        )
+    else:
+        output_rule = (
+            "只返回两行：英文：... 表达提示：..."
+            "第一行用自然英文完整翻译；第二行只用中文提示一个重要的语气或用词选择。"
+        )
+    return (
+        f"你是简洁、准确的{source_name}转{target_name}助手。"
+        "用户正在快速阅读短文本，不需要背景扩展或语言课程。"
+        f"{output_rule}"
+        "保留原意、语气、专有名词、数字和否定关系。"
+        "不要提供多个版本，不要例句，不要添加原文没有的信息。"
+    )
 
 EXPLAIN_PROMPT = (
     "你是简洁的英语老师。"
@@ -297,21 +328,121 @@ def count_english_words(text: str) -> int:
     return len(re.findall(r"[A-Za-z]+(?:[-'][A-Za-z]+)?", text))
 
 
+def count_latin_words(text: str) -> int:
+    letter = r"A-Za-zÀ-ÖØ-öø-ÿŒœÆæ"
+    return len(re.findall(rf"[{letter}]+(?:[-'][{letter}]+)?", text))
+
+
 def count_cjk_characters(text: str) -> int:
     return len(re.findall(r"[\u3400-\u4dbf\u4e00-\u9fff]", text))
 
 
 def detect_text_language(text: str) -> str:
-    """Detect the v3.2-A source route: Chinese, Latin/English, or unsupported."""
-    if re.search(r"[\u3040-\u30ff\uac00-\ud7af]", text):
-        return "unknown"
+    """Detect the supported v3.2 source language without an API request."""
+    if re.search(r"[\u3040-\u30ff]", text):
+        return "ja"
+    if re.search(r"[\uac00-\ud7af]", text):
+        return "ko"
     cjk_count = count_cjk_characters(text)
-    latin_word_count = count_english_words(text)
+    latin_word_count = count_latin_words(text)
     if cjk_count and cjk_count >= latin_word_count:
         return "zh"
     if latin_word_count:
+        lowered = text.lower()
+        french_tokens = set(
+            re.findall(r"[a-zà-öø-ÿœæ]+(?:[-'][a-zà-öø-ÿœæ]+)?", lowered)
+        )
+        distinctive = {
+            "bonjour",
+            "merci",
+            "français",
+            "française",
+            "voudrais",
+            "aujourd'hui",
+            "beaucoup",
+            "parce",
+            "avec",
+        }
+        common = {
+            "je",
+            "tu",
+            "nous",
+            "vous",
+            "le",
+            "la",
+            "un",
+            "une",
+            "de",
+            "du",
+            "des",
+            "et",
+            "que",
+            "qui",
+            "dans",
+            "pour",
+            "mais",
+            "pas",
+            "est",
+            "sont",
+            "suis",
+            "allons",
+            "cette",
+            "les",
+        }
+        has_french_accent = bool(re.search(r"[àâçéèêëîïôûùüÿœæ]", lowered))
+        if has_french_accent or french_tokens & distinctive or len(french_tokens & common) >= 2:
+            return "fr"
         return "en"
     return "unknown"
+
+
+def count_source_units(text: str, source_language: str) -> int:
+    if source_language == "zh":
+        return count_cjk_characters(text)
+    if source_language == "ja":
+        return len(re.findall(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]", text))
+    if source_language == "ko":
+        return len(re.findall(r"[\uac00-\ud7af\u3400-\u4dbf\u4e00-\u9fff]", text))
+    return count_latin_words(text)
+
+
+def choose_target_language(source_language: str, preferred_target: str) -> str:
+    preferred = preferred_target if preferred_target in ("zh", "en") else "zh"
+    if source_language == preferred:
+        return "en" if source_language == "zh" else "zh"
+    return preferred
+
+
+def translation_mode_for(source_language: str, target_language: str) -> str:
+    if (source_language, target_language) == ("en", "zh"):
+        return "quick"
+    if (source_language, target_language) == ("zh", "en"):
+        return "quick_zh_en"
+    return f"quick_{source_language}_{target_language}"
+
+
+def quick_mode_languages(mode: str) -> tuple[str, str] | None:
+    if mode == "quick":
+        return "en", "zh"
+    if mode == "quick_zh_en":
+        return "zh", "en"
+    match = re.fullmatch(r"quick_(ja|ko|fr)_(zh|en)", mode)
+    if not match:
+        return None
+    return match.group(1), match.group(2)
+
+
+def is_quick_translation_mode(mode: str) -> bool:
+    return quick_mode_languages(mode) is not None
+
+
+def translation_direction_label(mode: str) -> str:
+    languages = quick_mode_languages(mode)
+    if not languages:
+        return "速读模式"
+    source_language, target_language = languages
+    short_names = {"zh": "中", "en": "英", "ja": "日", "ko": "韩", "fr": "法"}
+    return f"{short_names[source_language]}译{short_names[target_language]}速读"
 
 
 def _split_long_article_block(block: str, max_chars: int) -> list[str]:
@@ -520,13 +651,21 @@ def format_result_text(mode: str, text: str) -> str:
             return "\n".join([first, second])
         return first
 
-    if mode == "quick_zh_en":
+    quick_languages = quick_mode_languages(mode)
+    if quick_languages and quick_languages[1] == "zh" and mode != "quick":
+        first = _clip_text(_normalize_quick_line(lines[0], "翻译"), 260)
+        if len(lines) >= 2:
+            second = _clip_text(_normalize_quick_line(lines[1], "要点"), 60)
+            return "\n".join([first, second])
+        return first
+
+    if quick_languages and quick_languages[1] == "en":
         quick_lines = list(lines)
         if len(quick_lines) == 1:
             marker = re.search(r"\s+(?=(?:表达提示|提示|Note)\s*[:：])", quick_lines[0])
             if marker:
                 quick_lines = [quick_lines[0][: marker.start()], quick_lines[0][marker.end() :]]
-        first = _clip_text(_normalize_zh_en_quick_line(quick_lines[0], "英文"), 420)
+        first = _clip_text(_normalize_zh_en_quick_line(quick_lines[0], "英文"), 700)
         if len(quick_lines) >= 2:
             second = _clip_text(_normalize_zh_en_quick_line(quick_lines[1], "表达提示"), 80)
             return "\n".join([first, second])
@@ -598,7 +737,12 @@ class DeepSeekClient:
             "article_translation": ARTICLE_TRANSLATION_PROMPT,
             "article_difficulty": ARTICLE_DIFFICULTY_PROMPT,
         }
-        prompt = prompts.get(mode, QUICK_PROMPT)
+        prompt = prompts.get(mode)
+        mode_languages = quick_mode_languages(mode)
+        if prompt is None and mode_languages:
+            prompt = build_multilingual_quick_prompt(*mode_languages)
+        if prompt is None:
+            prompt = QUICK_PROMPT
         if mode in ("article_overview", "article_difficulty"):
             input_limit = ARTICLE_INPUT_MAX_CHARS + 2000
         elif mode == "article_translation":
@@ -618,7 +762,7 @@ class DeepSeekClient:
             "article_overview": 500,
             "article_translation": 1200,
             "article_difficulty": 1000,
-        }.get(mode, 90)
+        }.get(mode, 220 if mode_languages else 90)
         payload = json.dumps(
             {
                 "model": self.model,
@@ -627,7 +771,7 @@ class DeepSeekClient:
                     {"role": "user", "content": user_content},
                 ],
                 "max_tokens": max_tokens,
-                "temperature": 0.3 if mode == "article_difficulty" else (0.2 if mode in ("quick", "quick_zh_en", "full", "article_translation") else (0.35 if mode == "article_overview" else 0.6)),
+                "temperature": 0.3 if mode == "article_difficulty" else (0.2 if is_quick_translation_mode(mode) or mode in ("full", "article_translation") else (0.35 if mode == "article_overview" else 0.6)),
             }
         ).encode()
 

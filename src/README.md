@@ -20,6 +20,7 @@
 - 环境变量读取 `DEEPSEEK_API_KEY`
 - `quick / explain` 双模式骨架
 - `quick_zh_en` 中文转英文速读
+- `quick_ja_* / quick_ko_* / quick_fr_*` 第三语言转中文或英文
 - 默认速读翻译
 - 气泡里的“解释”按钮
 - 本地命令行 demo 入口
