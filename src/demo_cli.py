@@ -11,22 +11,25 @@ from __future__ import annotations
 import argparse
 import sys
 
-from desk_pet_v2 import DeepSeekClient, load_api_key
+from desk_pet_v2 import DeepSeekClient, SUPPORTED_LANGUAGES, load_api_key, translation_mode_for
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="桌宠式英语助手本地 demo")
+    quick_modes = tuple(
+        sorted(
+            {
+                translation_mode_for(source, target)
+                for source in SUPPORTED_LANGUAGES
+                for target in SUPPORTED_LANGUAGES
+                if source != target
+            }
+        )
+    )
     parser.add_argument(
         "--mode",
-        choices=(
-            "quick",
-            "quick_zh_en",
-            "quick_ja_zh",
-            "quick_ja_en",
-            "quick_ko_zh",
-            "quick_ko_en",
-            "quick_fr_zh",
-            "quick_fr_en",
+        choices=quick_modes
+        + (
             "explain",
             "paragraph",
             "full",
@@ -35,7 +38,7 @@ def parse_args() -> argparse.Namespace:
             "article_difficulty",
         ),
         default="quick",
-        help="选择 quick / quick_zh_en / quick_ja_zh / quick_ja_en / quick_ko_zh / quick_ko_en / quick_fr_zh / quick_fr_en / explain / paragraph / full / article_*",
+        help="选择任意 quick_来源_目标，或 explain / paragraph / full / article_*",
     )
     parser.add_argument(
         "--text",

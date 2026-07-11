@@ -103,6 +103,21 @@ LANGUAGE_NAMES_ZH = {
     "ko": "韩文",
     "fr": "法文",
 }
+SUPPORTED_LANGUAGES = ("zh", "en", "ja", "ko", "fr")
+LANGUAGE_NATIVE_NAMES = {
+    "zh": "中文",
+    "en": "English",
+    "ja": "日本語",
+    "ko": "한국어",
+    "fr": "Français",
+}
+LANGUAGE_NAMES_EN = {
+    "zh": "Chinese",
+    "en": "English",
+    "ja": "Japanese",
+    "ko": "Korean",
+    "fr": "French",
+}
 
 
 def build_multilingual_quick_prompt(source_language: str, target_language: str) -> str:
@@ -113,10 +128,15 @@ def build_multilingual_quick_prompt(source_language: str, target_language: str) 
             "只返回两行：翻译：... 要点：..."
             "第一行用自然简体中文完整翻译；第二行只提示一个影响理解的语气或表达。"
         )
-    else:
+    elif target_language == "en":
         output_rule = (
             "只返回两行：英文：... 表达提示：..."
             "第一行用自然英文完整翻译；第二行只用中文提示一个重要的语气或用词选择。"
+        )
+    else:
+        output_rule = (
+            f"只返回两行：翻译：... 要点：..."
+            f"第一行用自然{target_name}完整翻译；第二行也用{target_name}提示一个重要的语气或表达。"
         )
     return (
         f"你是简洁、准确的{source_name}转{target_name}助手。"
@@ -406,11 +426,16 @@ def count_source_units(text: str, source_language: str) -> int:
     return count_latin_words(text)
 
 
-def choose_target_language(source_language: str, preferred_target: str) -> str:
-    preferred = preferred_target if preferred_target in ("zh", "en") else "zh"
-    if source_language == preferred:
-        return "en" if source_language == "zh" else "zh"
-    return preferred
+def choose_target_language(
+    source_language: str,
+    primary_language: str,
+    secondary_language: str = "en",
+) -> str:
+    primary = primary_language if primary_language in SUPPORTED_LANGUAGES else "zh"
+    secondary = secondary_language if secondary_language in SUPPORTED_LANGUAGES else "en"
+    if secondary == primary:
+        secondary = "en" if primary != "en" else "zh"
+    return secondary if source_language == primary else primary
 
 
 def translation_mode_for(source_language: str, target_language: str) -> str:
@@ -426,8 +451,10 @@ def quick_mode_languages(mode: str) -> tuple[str, str] | None:
         return "en", "zh"
     if mode == "quick_zh_en":
         return "zh", "en"
-    match = re.fullmatch(r"quick_(ja|ko|fr)_(zh|en)", mode)
+    match = re.fullmatch(r"quick_(zh|en|ja|ko|fr)_(zh|en|ja|ko|fr)", mode)
     if not match:
+        return None
+    if match.group(1) == match.group(2):
         return None
     return match.group(1), match.group(2)
 
@@ -652,7 +679,7 @@ def format_result_text(mode: str, text: str) -> str:
         return first
 
     quick_languages = quick_mode_languages(mode)
-    if quick_languages and quick_languages[1] == "zh" and mode != "quick":
+    if quick_languages and quick_languages[1] != "en" and mode != "quick":
         first = _clip_text(_normalize_quick_line(lines[0], "翻译"), 260)
         if len(lines) >= 2:
             second = _clip_text(_normalize_quick_line(lines[1], "要点"), 60)

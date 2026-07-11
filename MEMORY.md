@@ -2561,3 +2561,85 @@ v3.1 最终范围：
 3. 加入界面语言“跟随 / 中文 / English”。
 4. 先让短文本气泡、右键菜单和系统提示完整支持英文 UI。
 5. 段落和文章实现时同步使用同一 UI 本地化资源。
+
+## 2026-07-11 v3.2-C 第一阶段：主要 / 第二语言与跟随式英文 UI
+
+本轮实现：
+
+- 将旧 `preferred_target_language` 重构为：
+  - `primary_language`：主要阅读语言。
+  - `secondary_language`：第二语言。
+  - `interface_language_mode`：`follow / zh / en`。
+- 主要和第二语言均支持：
+  - 中文。
+  - English。
+  - 日本語。
+  - 한국어。
+  - Français。
+- 主要和第二语言不能相同：
+  - 第二语言菜单会禁用当前主要语言。
+  - 如果修改主要语言导致冲突，自动把旧主要语言作为新的第二语言。
+- 旧设置迁移：
+  - 读取旧 `preferred_target_language` 作为新的主要语言。
+  - 若旧设置为 English，则默认第二语言为中文。
+  - 界面默认 `follow`，因此旧 English 用户升级后直接看到英文 UI。
+- 界面语言规则：
+  - `follow` + 主要中文 -> 中文 UI。
+  - `follow` + 主要 English -> English UI。
+  - `follow` + 主要日 / 韩 / 法 -> 暂时回退 English UI。
+  - 用户可手动锁定中文或 English。
+- 右键菜单改为：
+  - 主要阅读语言（五种）。
+  - 第二语言（五种）。
+  - 界面语言（跟随 / 中文 / English）。
+  - 退出桌宠。
+- 新增本地 `UI_TEXT` 中英文资源和辅助函数：
+  - `ui_text`。
+  - `effective_interface_language`。
+  - `localized_direction_label`。
+  - `localized_result_labels`。
+- English UI 第一阶段覆盖：
+  - 右键菜单。
+  - 短文本气泡标题和副标题。
+  - 翻译结果标签 `Translation / English / Note`。
+  - 底部提示。
+  - 解释、完整翻译、文章入口按钮。
+  - 启动、loading、设置确认、边界、剪贴板和错误提示。
+  - macOS 系统通知标题与方向。
+- `BubbleWidget` 新增 `interface_language`，显示层转换静态标签，不改缓存中的模型原始结果。
+- 快速翻译方向扩展为任意五语言不同组合，例如：
+  - `quick_zh_ja`。
+  - `quick_en_fr`。
+  - `quick_ja_ko`。
+- 通用目标规则改为：来源等于主要语言时转第二语言，否则转主要语言。
+- 当前英文 -> 中文的既有段落 / 文章路径保持不变；其他方向超过速读范围仍等待 v3.2-C 后续接入。
+- `demo_cli.py` 自动生成全部有效 quick 方向，不再手写六个模式。
+
+验证：
+
+- 五语言主要 / 第二语言方向组合测试通过。
+- 使用隔离 `QSettings` 和真实 `QtDeskPet` 初始化完成旧设置迁移测试：旧 English 正确迁移为主要 English、第二中文、界面 follow，并立即显示英文菜单。
+- 主要语言冲突自动调整和第二语言同值拒绝测试通过。
+- 界面 follow / 固定中文切换测试通过。
+- 日 / 韩 / 法主语言下 follow 回退 English UI 测试通过。
+- 任意新方向动态 prompt 测试通过，例如英文转日文。
+- 剪贴板路由测试通过：中文、英文、日文、韩文、法文均按主要 / 第二语言产生正确 mode。
+- English Bubble 离屏渲染通过：
+  - `Japanese → English`。
+  - `English / Note`。
+  - English footer。
+- English 右键菜单离屏渲染通过。
+- Python 语法和 diff 检查通过。
+
+待真机验收：
+
+1. 右键确认三组语言菜单。
+2. 主要和第二语言均可选五种，且不能相同。
+3. 界面设为 follow，主要切 English，确认菜单、气泡和状态提示变英文。
+4. 界面锁定中文，再切主要语言，确认 UI 保持中文。
+5. 重启后确认三项设置保留。
+
+下一步：
+
+- 真机通过后继续 v3.2-C 第二阶段：多语言段落解释与按需完整翻译。
+- 文章面板 UI 和多语言内容在 v3.2-D 同步接入相同 i18n 资源。
