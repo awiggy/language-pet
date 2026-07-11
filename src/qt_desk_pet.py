@@ -866,6 +866,7 @@ class BubbleWidget(QFrame):
             """
         )
         quick_languages = quick_mode_languages(result.mode)
+        quick_profile = quick_mode_profile(result.mode)
         paragraph_profile = multilingual_mode_profile(result.mode, "paragraph")
         english_result = bool(quick_languages and quick_languages[1] == "en")
         self.setMaximumWidth(
@@ -937,13 +938,23 @@ class BubbleWidget(QFrame):
         layout.addWidget(body)
 
         footer = ""
-        if quick_languages == ("en", "zh") and has_source:
+        if (
+            quick_languages == ("en", "zh")
+            and quick_profile
+            and quick_profile[2] == "zh"
+            and has_source
+        ):
             footer = (
                 ui_text(self.interface_language, "footer_compressed")
                 if source_word_count >= 50
                 else ui_text(self.interface_language, "footer_new_english")
             )
-        elif quick_languages == ("zh", "en") and has_source:
+        elif (
+            quick_languages == ("zh", "en")
+            and quick_profile
+            and quick_profile[2] == "en"
+            and has_source
+        ):
             footer = ui_text(self.interface_language, "footer_new_bilingual")
         elif quick_languages and has_source:
             footer = localized_profile_footer(result.mode, self.interface_language)
@@ -1626,12 +1637,10 @@ class QtDeskPet(QObject):
         unit_count = count_source_units(candidate, source_language)
         quick_limit = AUTO_QUICK_MAX_WORDS if source_language in ("en", "fr") else AUTO_QUICK_MAX_MULTILINGUAL_UNITS
         paragraph_limit = PARAGRAPH_EXPLAIN_MAX_WORDS if source_language in ("en", "fr") else 300
-        is_legacy_en_zh = (source_language, target_language) == ("en", "zh")
-        is_legacy_zh_en = (source_language, target_language) == ("zh", "en")
-        quick_mode = (
-            translation_mode_for(source_language, target_language)
-            if is_legacy_en_zh or is_legacy_zh_en
-            else translation_mode_for(source_language, target_language, support_language)
+        quick_mode = translation_mode_for(
+            source_language,
+            target_language,
+            support_language,
         )
         self.current_source_language = source_language
         self.current_word_count = unit_count
@@ -1657,9 +1666,7 @@ class QtDeskPet(QObject):
             self.current_article_target_language = target_language
             self.current_article_support_language = support_language
             self.current_article_overview_mode = (
-                "article_overview"
-                if is_legacy_en_zh
-                else f"article_overview_{source_language}_{target_language}_aux_{support_language}"
+                f"article_overview_{source_language}_{target_language}_aux_{support_language}"
             )
             self.pet.set_state("loading" if self.active_operations else "idle")
             self._show_bubble(
@@ -2211,7 +2218,10 @@ class QtDeskPet(QObject):
             self.article_panel.activateWindow()
             return
 
-        overview_only = self.current_article_overview_mode != "article_overview"
+        overview_only = (
+            self.current_article_source_language,
+            self.current_article_target_language,
+        ) != ("en", "zh")
         self.article_panel = ArticlePanel(
             source_text,
             word_count,

@@ -507,11 +507,10 @@ def choose_support_language(
     secondary_language: str,
     target_language: str,
 ) -> str:
-    """Choose the visible helper language without echoing the source language."""
-    other_profile_language = (
+    """Use the other configured reading language for the visible helper note."""
+    return (
         secondary_language if target_language == primary_language else primary_language
     )
-    return target_language if other_profile_language == source_language else other_profile_language
 
 
 def translation_mode_for(
