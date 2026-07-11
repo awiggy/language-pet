@@ -51,12 +51,15 @@ try:
         MissingAPIKeyError,
         SUPPORTED_LANGUAGES,
         TranslationResult,
+        choose_support_language,
         choose_target_language,
         count_english_words,
         count_source_units,
         detect_text_language,
         is_quick_translation_mode,
         load_api_key,
+        multilingual_mode_profile,
+        quick_mode_profile,
         quick_mode_languages,
         split_article_paragraphs,
         translation_direction_label,
@@ -77,12 +80,15 @@ except ImportError:  # direct launch: python src/qt_desk_pet.py
         MissingAPIKeyError,
         SUPPORTED_LANGUAGES,
         TranslationResult,
+        choose_support_language,
         choose_target_language,
         count_english_words,
         count_source_units,
         detect_text_language,
         is_quick_translation_mode,
         load_api_key,
+        multilingual_mode_profile,
+        quick_mode_profile,
         quick_mode_languages,
         split_article_paragraphs,
         translation_direction_label,
@@ -321,6 +327,82 @@ LANGUAGE_NAMES_UI = {
     "fr": {"zh": "chinois", "en": "anglais", "ja": "japonais", "ko": "coréen", "fr": "français"},
 }
 
+ARTICLE_UI = {
+    "zh": {
+        "window": "语言桌宠 · 文章模式", "title": "文章模式", "close": "关闭",
+        "overview": "概览", "source": "原文", "translation": "翻译", "difficulty": "难点",
+        "preparing": "正在准备文章概览…", "retry": "重新生成概览",
+        "loading": "正在生成文章概览…\n\n这次只请求主旨、结构和重点，不会同时生成完整翻译或难点分析。",
+        "error": "概览生成失败。\n\n{message}\n\n原文仍然保留，你可以查看原文或稍后重新生成。",
+        "meta_words": "约 {count} 个{source}词 · {paragraphs} 个内容段",
+        "meta_chars": "约 {count} 个{source}字符 · {paragraphs} 个内容段",
+        "overview_only": "本轮先开放概览与原文；完整翻译和难点将在后续验收后接入。",
+    },
+    "en": {
+        "window": "Language Pet · Article Mode", "title": "Article Mode", "close": "Close",
+        "overview": "Overview", "source": "Original", "translation": "Translation", "difficulty": "Difficulties",
+        "preparing": "Preparing the article overview…", "retry": "Generate overview again",
+        "loading": "Generating the article overview…\n\nThis request only creates the main idea, structure, and key points—not a full translation or difficulty analysis.",
+        "error": "Overview generation failed.\n\n{message}\n\nThe original text is still available. You can read it or retry later.",
+        "meta_words": "About {count} {source} words · {paragraphs} sections",
+        "meta_chars": "About {count} {source} characters · {paragraphs} sections",
+        "overview_only": "This test round includes Overview and Original only. Full translation and difficulties come after acceptance.",
+    },
+    "ja": {
+        "window": "Language Pet・記事モード", "title": "記事モード", "close": "閉じる",
+        "overview": "概要", "source": "原文", "translation": "翻訳", "difficulty": "難点",
+        "preparing": "記事の概要を準備しています…", "retry": "概要を再生成",
+        "loading": "記事の概要を生成しています…\n\n今回は主旨・構成・要点のみを生成し、全文翻訳や難点分析は同時に行いません。",
+        "error": "概要の生成に失敗しました。\n\n{message}\n\n原文は保持されています。原文を読むか、後でもう一度お試しください。",
+        "meta_words": "約{count}語（{source}）・{paragraphs}段落",
+        "meta_chars": "約{count}文字（{source}）・{paragraphs}段落",
+        "overview_only": "今回のテストは概要と原文のみです。全文翻訳と難点は確認後に追加します。",
+    },
+    "ko": {
+        "window": "Language Pet · 글 모드", "title": "글 모드", "close": "닫기",
+        "overview": "개요", "source": "원문", "translation": "번역", "difficulty": "난점",
+        "preparing": "글 개요를 준비하고 있습니다…", "retry": "개요 다시 생성",
+        "loading": "글 개요를 생성하고 있습니다…\n\n이번 요청은 주제, 구조와 핵심만 만들며 전체 번역이나 난점 분석은 동시에 진행하지 않습니다.",
+        "error": "개요 생성에 실패했습니다.\n\n{message}\n\n원문은 그대로 남아 있습니다. 원문을 보거나 나중에 다시 시도할 수 있습니다.",
+        "meta_words": "약 {count}개 {source} 단어 · {paragraphs}개 문단",
+        "meta_chars": "약 {count}개 {source} 문자 · {paragraphs}개 문단",
+        "overview_only": "이번 테스트는 개요와 원문만 제공합니다. 전체 번역과 난점은 확인 후 추가합니다.",
+    },
+    "fr": {
+        "window": "Language Pet · Mode article", "title": "Mode article", "close": "Fermer",
+        "overview": "Aperçu", "source": "Original", "translation": "Traduction", "difficulty": "Difficultés",
+        "preparing": "Préparation de l’aperçu…", "retry": "Regénérer l’aperçu",
+        "loading": "Génération de l’aperçu…\n\nCette demande produit uniquement le sujet, la structure et les points clés, sans traduction complète ni analyse des difficultés.",
+        "error": "La génération de l’aperçu a échoué.\n\n{message}\n\nLe texte original reste disponible. Vous pouvez le lire ou réessayer plus tard.",
+        "meta_words": "Environ {count} mots en {source} · {paragraphs} sections",
+        "meta_chars": "Environ {count} caractères en {source} · {paragraphs} sections",
+        "overview_only": "Ce test comprend uniquement l’aperçu et l’original. La traduction complète et les difficultés viendront après validation.",
+    },
+}
+
+
+def article_text(language: str, key: str, **values) -> str:
+    selected = language if language in ARTICLE_UI else "zh"
+    return ARTICLE_UI[selected][key].format(**values)
+
+
+def localized_profile_footer(mode: str, interface_language: str) -> str:
+    profile = quick_mode_profile(mode)
+    if not profile:
+        return ui_text(interface_language, "footer_target")
+    _source, target, support = profile
+    names = LANGUAGE_NAMES_UI.get(interface_language, LANGUAGE_NAMES_EN)
+    templates = {
+        "zh": "译文：{target} · 提示：{support}",
+        "en": "Translation: {target} · Note: {support}",
+        "ja": "翻訳：{target}・補助：{support}",
+        "ko": "번역: {target} · 도움말: {support}",
+        "fr": "Traduction : {target} · Aide : {support}",
+    }
+    return templates.get(interface_language, templates["en"]).format(
+        target=names[target], support=names[support]
+    )
+
 
 def ui_text(language: str, key: str, **values) -> str:
     selected = language if language in UI_TEXT else "zh"
@@ -377,8 +459,8 @@ class TranslationBridge(QObject):
 
 
 class ArticleOverviewBridge(QObject):
-    succeeded = Signal(str, str)
-    failed = Signal(str, str)
+    succeeded = Signal(str, str, str)
+    failed = Signal(str, str, str)
 
 
 class ArticleTranslationBridge(QObject):
@@ -784,11 +866,12 @@ class BubbleWidget(QFrame):
             """
         )
         quick_languages = quick_mode_languages(result.mode)
+        paragraph_profile = multilingual_mode_profile(result.mode, "paragraph")
         english_result = bool(quick_languages and quick_languages[1] == "en")
         self.setMaximumWidth(
             560
             if result.mode == "full"
-            else (520 if result.mode == "paragraph" else (470 if english_result else 370))
+            else (520 if result.mode == "paragraph" or paragraph_profile else (470 if english_result else 370))
         )
 
         titles = {
@@ -828,6 +911,9 @@ class BubbleWidget(QFrame):
                 self.interface_language,
                 "subtitle_english" if quick_languages[1] == "en" else "subtitle_quick",
             )
+        elif paragraph_profile:
+            title = ui_text(self.interface_language, "title_paragraph")
+            subtitle = ui_text(self.interface_language, "subtitle_paragraph")
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 14, 18, 14)
@@ -845,25 +931,25 @@ class BubbleWidget(QFrame):
         body.setMinimumWidth(
             420
             if result.mode == "full"
-            else (390 if result.mode == "paragraph" else (350 if english_result else 270))
+            else (390 if result.mode == "paragraph" or paragraph_profile else (350 if english_result else 270))
         )
         layout.addSpacing(5)
         layout.addWidget(body)
 
         footer = ""
-        if result.mode == "quick" and has_source:
+        if quick_languages == ("en", "zh") and has_source:
             footer = (
                 ui_text(self.interface_language, "footer_compressed")
                 if source_word_count >= 50
                 else ui_text(self.interface_language, "footer_new_english")
             )
-        elif result.mode == "quick_zh_en" and has_source:
+        elif quick_languages == ("zh", "en") and has_source:
             footer = ui_text(self.interface_language, "footer_new_bilingual")
         elif quick_languages and has_source:
-            footer = ui_text(self.interface_language, "footer_target")
+            footer = localized_profile_footer(result.mode, self.interface_language)
         elif result.mode == "error":
             footer = ui_text(self.interface_language, "footer_error")
-        if result.mode == "quick" and has_source:
+        if quick_languages == ("en", "zh") and has_source:
             explain_button = QPushButton(ui_text(self.interface_language, "button_explain"))
             explain_button.setCursor(Qt.CursorShape.PointingHandCursor)
             explain_button.setStyleSheet(
@@ -975,11 +1061,23 @@ class ArticlePanel(QWidget):
     translation_requested = Signal()
     difficulty_requested = Signal()
 
-    def __init__(self, source_text: str, word_count: int) -> None:
+    def __init__(
+        self,
+        source_text: str,
+        unit_count: int,
+        source_language: str = "en",
+        target_language: str = "zh",
+        interface_language: str = "zh",
+        overview_only: bool = False,
+    ) -> None:
         super().__init__()
         self.source_text = source_text
-        self.word_count = word_count
-        self.setWindowTitle("英语桌宠 · 文章模式")
+        self.word_count = unit_count
+        self.source_language = source_language
+        self.target_language = target_language
+        self.interface_language = interface_language
+        self.overview_only = overview_only
+        self.setWindowTitle(article_text(interface_language, "window"))
         self.setWindowFlags(Qt.WindowType.Window)
         self.setMinimumSize(480, 420)
         self.resize(620, 650)
@@ -990,13 +1088,23 @@ class ArticlePanel(QWidget):
 
         header = QHBoxLayout()
         header.setSpacing(10)
-        title = QLabel("文章模式")
+        title = QLabel(article_text(interface_language, "title"))
         title.setObjectName("articleTitle")
         paragraph_count = len(split_article_paragraphs(source_text))
         self.article_paragraph_count = max(1, paragraph_count)
-        meta = QLabel(f"约 {word_count} 个英文词 · {self.article_paragraph_count} 个内容段")
+        source_name = LANGUAGE_NAMES_UI[interface_language][source_language]
+        meta_key = "meta_words" if source_language in ("en", "fr") else "meta_chars"
+        meta = QLabel(
+            article_text(
+                interface_language,
+                meta_key,
+                count=unit_count,
+                source=source_name,
+                paragraphs=self.article_paragraph_count,
+            )
+        )
         meta.setObjectName("articleMeta")
-        close_button = QPushButton("关闭")
+        close_button = QPushButton(article_text(interface_language, "close"))
         close_button.clicked.connect(self.close)
         header.addWidget(title)
         header.addWidget(meta)
@@ -1011,8 +1119,8 @@ class ArticlePanel(QWidget):
         overview_layout = QVBoxLayout(overview_page)
         overview_layout.setContentsMargins(0, 0, 0, 0)
         overview_layout.setSpacing(8)
-        self.overview_text = self._page("正在准备文章概览…")
-        self.overview_retry_button = QPushButton("重新生成概览")
+        self.overview_text = self._page(article_text(interface_language, "preparing"))
+        self.overview_retry_button = QPushButton(article_text(interface_language, "retry"))
         self.overview_retry_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.overview_retry_button.clicked.connect(self.overview_requested.emit)
         self.overview_retry_button.hide()
@@ -1021,8 +1129,18 @@ class ArticlePanel(QWidget):
             self.overview_retry_button,
             alignment=Qt.AlignmentFlag.AlignRight,
         )
-        self.tabs.addTab(overview_page, "概览")
-        self.tabs.addTab(self._page(source_text), "原文")
+        self.tabs.addTab(overview_page, article_text(interface_language, "overview"))
+        self.tabs.addTab(self._page(source_text), article_text(interface_language, "source"))
+        if overview_only:
+            scope_note = QLabel(article_text(interface_language, "overview_only"))
+            scope_note.setWordWrap(True)
+            scope_note.setObjectName("articleMeta")
+            root.addWidget(self.tabs, 1)
+            root.addWidget(scope_note)
+            self._apply_system_theme()
+            style_hints = QApplication.styleHints()
+            style_hints.colorSchemeChanged.connect(self._theme_changed)
+            return
         translation_page = QWidget()
         translation_layout = QVBoxLayout(translation_page)
         translation_layout.setContentsMargins(0, 0, 0, 0)
@@ -1042,7 +1160,7 @@ class ArticlePanel(QWidget):
             self.translation_button,
             alignment=Qt.AlignmentFlag.AlignRight,
         )
-        self.tabs.addTab(translation_page, "翻译")
+        self.tabs.addTab(translation_page, article_text(interface_language, "translation"))
         difficulty_page = QWidget()
         difficulty_layout = QVBoxLayout(difficulty_page)
         difficulty_layout.setContentsMargins(0, 0, 0, 0)
@@ -1060,7 +1178,7 @@ class ArticlePanel(QWidget):
             self.difficulty_button,
             alignment=Qt.AlignmentFlag.AlignRight,
         )
-        self.tabs.addTab(difficulty_page, "难点")
+        self.tabs.addTab(difficulty_page, article_text(interface_language, "difficulty"))
         root.addWidget(self.tabs, 1)
         self._apply_system_theme()
         style_hints = QApplication.styleHints()
@@ -1182,10 +1300,7 @@ class ArticlePanel(QWidget):
 
     def set_overview_loading(self) -> None:
         self.tabs.setCurrentIndex(0)
-        self.overview_text.setPlainText(
-            "正在生成文章概览…\n\n"
-            "这次只请求主旨、结构和重点，不会同时生成完整翻译或难点分析。"
-        )
+        self.overview_text.setPlainText(article_text(self.interface_language, "loading"))
         self.overview_retry_button.hide()
 
     def set_overview_result(self, text: str) -> None:
@@ -1195,7 +1310,7 @@ class ArticlePanel(QWidget):
 
     def set_overview_error(self, message: str) -> None:
         self.overview_text.setPlainText(
-            f"概览生成失败。\n\n{message}\n\n原文仍然保留，你可以查看原文或稍后重新生成。"
+            article_text(self.interface_language, "error", message=message)
         )
         self.overview_retry_button.show()
 
@@ -1286,9 +1401,14 @@ class QtDeskPet(QObject):
         self.current_text = ""
         self.current_source_language = ""
         self.current_target_language = ""
+        self.current_support_language = ""
         self.current_word_count = 0
         self.current_article_text = ""
         self.current_article_word_count = 0
+        self.current_article_source_language = ""
+        self.current_article_target_language = ""
+        self.current_article_support_language = ""
+        self.current_article_overview_mode = "article_overview"
         self.last_trigger_at = 0.0
         self.active_operations: set[tuple[str, str]] = set()
         self.result_cache: dict[tuple[str, str], TranslationResult] = {}
@@ -1494,117 +1614,77 @@ class QtDeskPet(QObject):
             self.primary_language,
             self.secondary_language,
         )
-        self.current_target_language = target_language
-
-        # Keep the already completed English -> Chinese paragraph/article path
-        # unchanged until v3.2-C/D generalizes those modes.
-        if not (source_language == "en" and target_language == "zh"):
-            unit_count = count_source_units(candidate, source_language)
-            unit_limit = (
-                AUTO_QUICK_MAX_WORDS
-                if source_language in ("en", "fr")
-                else AUTO_QUICK_MAX_MULTILINGUAL_UNITS
-            )
-            mode = translation_mode_for(source_language, target_language)
-            self.current_text = candidate[:MAX_INPUT_CHARS]
-            self.current_source_language = source_language
-            self.current_word_count = unit_count
-            if self.article_panel is None:
-                self.current_article_text = ""
-                self.current_article_word_count = 0
-            logging.info(
-                "qt_clipboard_trigger language=%s target=%s chars=%s units=%s",
-                source_language,
-                target_language,
-                len(candidate),
-                unit_count,
-            )
-            if unit_count > unit_limit:
-                source_label = LANGUAGE_NAMES_UI[self.interface_language][source_language]
-                word_units = {
-                    "zh": "词",
-                    "en": "words",
-                    "ja": "語",
-                    "ko": "단어",
-                    "fr": "mots",
-                }
-                character_units = {
-                    "zh": "字符",
-                    "en": "characters",
-                    "ja": "文字",
-                    "ko": "문자",
-                    "fr": "caractères",
-                }
-                unit_label = (
-                    word_units[self.interface_language]
-                    if source_language in ("en", "fr")
-                    else character_units[self.interface_language]
-                )
-                self.pet.set_state("loading" if self.active_operations else "idle")
-                self._show_bubble(
-                    TranslationResult(
-                        "system",
-                        ui_text(
-                            self.interface_language,
-                            "quick_over_limit",
-                            count=unit_count,
-                            source=source_label,
-                            unit=unit_label,
-                        ),
-                    )
-                )
-                return
-            self._start_translation(self.current_text, mode)
-            return
-
-        word_count = count_english_words(candidate)
-        self.current_source_language = "en"
-        self.current_target_language = "zh"
-        logging.info(
-            "qt_clipboard_trigger language=en chars=%s words=%s",
-            len(candidate),
-            word_count,
+        support_language = choose_support_language(
+            source_language,
+            self.primary_language,
+            self.secondary_language,
+            target_language,
         )
-        if word_count > PARAGRAPH_EXPLAIN_MAX_WORDS:
+        self.current_target_language = target_language
+        self.current_support_language = support_language
+
+        unit_count = count_source_units(candidate, source_language)
+        quick_limit = AUTO_QUICK_MAX_WORDS if source_language in ("en", "fr") else AUTO_QUICK_MAX_MULTILINGUAL_UNITS
+        paragraph_limit = PARAGRAPH_EXPLAIN_MAX_WORDS if source_language in ("en", "fr") else 300
+        is_legacy_en_zh = (source_language, target_language) == ("en", "zh")
+        is_legacy_zh_en = (source_language, target_language) == ("zh", "en")
+        quick_mode = (
+            translation_mode_for(source_language, target_language)
+            if is_legacy_en_zh or is_legacy_zh_en
+            else translation_mode_for(source_language, target_language, support_language)
+        )
+        self.current_source_language = source_language
+        self.current_word_count = unit_count
+        logging.info(
+            "qt_clipboard_trigger language=%s target=%s support=%s chars=%s units=%s",
+            source_language,
+            target_language,
+            support_language,
+            len(candidate),
+            unit_count,
+        )
+
+        if unit_count > paragraph_limit:
             if self.article_panel is not None:
                 self.article_panel.close()
             self.current_text = ""
             self.current_word_count = 0
             self.current_article_text = candidate[:ARTICLE_INPUT_MAX_CHARS]
-            self.current_article_word_count = count_english_words(self.current_article_text)
-            if len(candidate) > ARTICLE_INPUT_MAX_CHARS:
-                article_message = (
-                    f"这次复制了约 {word_count} 个英文词。第一版先载入前 "
-                    f"{self.current_article_word_count} 词供你试用文章模式。"
-                )
-            else:
-                article_message = (
-                    f"这次复制了约 {word_count} 个英文词。\n"
-                    "我不会自动处理整篇内容；需要时可以打开文章模式。"
-                )
+            self.current_article_word_count = count_source_units(
+                self.current_article_text, source_language
+            )
+            self.current_article_source_language = source_language
+            self.current_article_target_language = target_language
+            self.current_article_support_language = support_language
+            self.current_article_overview_mode = (
+                "article_overview"
+                if is_legacy_en_zh
+                else f"article_overview_{source_language}_{target_language}_aux_{support_language}"
+            )
             self.pet.set_state("loading" if self.active_operations else "idle")
             self._show_bubble(
                 TranslationResult(
                     "article_offer",
-                    article_message,
+                    self._localized_article_offer(unit_count, source_language),
                 )
             )
             return
+
         if self.article_panel is None:
             self.current_article_text = ""
             self.current_article_word_count = 0
         self.current_text = candidate[:MAX_INPUT_CHARS]
-        self.current_word_count = word_count
-        if word_count > AUTO_QUICK_MAX_WORDS:
+        if unit_count > quick_limit:
             self.pet.set_state("loading" if self.active_operations else "idle")
             self._show_bubble(
                 TranslationResult(
                     "system",
-                    f"这段约 {word_count} 个英文词，超过速读范围。\n我先不自动翻译。双击我，可以看段落解释。",
+                    self._localized_paragraph_offer(unit_count, source_language),
                 )
             )
             return
-        self._start_translation(self.current_text, "quick")
+        self._start_translation(self.current_text, quick_mode)
+        return
 
     def _begin_operation(self, mode: str, source_text: str) -> bool:
         key = (mode, source_text)
@@ -1654,8 +1734,17 @@ class QtDeskPet(QObject):
             )
         elif mode == "explain":
             self._show_bubble(TranslationResult("system", "正在解释这段英文…"))
-        elif mode == "paragraph":
-            self._show_bubble(TranslationResult("system", "正在整理段落结构…"))
+        elif mode == "paragraph" or multilingual_mode_profile(mode, "paragraph"):
+            paragraph_loading = {
+                "zh": "正在整理段落结构…",
+                "en": "Preparing the paragraph structure…",
+                "ja": "段落の構成を整理しています…",
+                "ko": "문단 구조를 정리하고 있습니다…",
+                "fr": "Préparation de la structure du paragraphe…",
+            }
+            self._show_bubble(
+                TranslationResult("system", paragraph_loading[self.interface_language])
+            )
         elif mode == "full":
             self._show_bubble(TranslationResult("system", "正在翻译完整原文…"))
         threading.Thread(target=self._perform_translation, args=(text, mode), daemon=True).start()
@@ -1674,7 +1763,8 @@ class QtDeskPet(QObject):
             return
 
         source_text = self.current_article_text
-        cached_result = self.result_cache.get(("article_overview", source_text))
+        mode = self.current_article_overview_mode
+        cached_result = self.result_cache.get((mode, source_text))
         if cached_result is not None:
             logging.info("qt_cache_hit mode=article_overview chars=%s", len(source_text))
             self._show_cached_success()
@@ -1682,7 +1772,7 @@ class QtDeskPet(QObject):
             return
 
         self.article_panel.set_overview_loading()
-        if not self._begin_operation("article_overview", source_text):
+        if not self._begin_operation(mode, source_text):
             return
         logging.info(
             "qt_article_overview_requested chars=%s words=%s",
@@ -1691,32 +1781,33 @@ class QtDeskPet(QObject):
         )
         threading.Thread(
             target=self._perform_article_overview,
-            args=(source_text,),
+            args=(source_text, mode),
             daemon=True,
         ).start()
 
-    def _perform_article_overview(self, source_text: str) -> None:
+    def _perform_article_overview(self, source_text: str, mode: str) -> None:
         try:
-            result = self.client.translate(source_text, "article_overview")
-            self.result_cache[("article_overview", source_text)] = result
-            self.article_bridge.succeeded.emit(source_text, result.text)
+            result = self.client.translate(source_text, mode)
+            self.result_cache[(mode, source_text)] = result
+            self.article_bridge.succeeded.emit(source_text, mode, result.text)
         except Exception as exc:
             logging.exception("qt_translation_failed mode=article_overview")
             self.article_bridge.failed.emit(
                 source_text,
+                mode,
                 self._friendly_error_text(exc),
             )
 
-    def _article_overview_succeeded(self, source_text: str, result_text: str) -> None:
-        self._finish_operation("article_overview", source_text, "success")
+    def _article_overview_succeeded(self, source_text: str, mode: str, result_text: str) -> None:
+        self._finish_operation(mode, source_text, "success")
         if source_text != self.current_article_text or self.article_panel is None:
             logging.info("qt_article_overview_stale_result_ignored chars=%s", len(source_text))
             return
         self.article_panel.set_overview_result(result_text)
         logging.info("qt_article_overview_success chars=%s", len(result_text))
 
-    def _article_overview_failed(self, source_text: str, message: str) -> None:
-        self._finish_operation("article_overview", source_text, "error")
+    def _article_overview_failed(self, source_text: str, mode: str, message: str) -> None:
+        self._finish_operation(mode, source_text, "error")
         if source_text != self.current_article_text or self.article_panel is None:
             logging.info("qt_article_overview_stale_error_ignored chars=%s", len(source_text))
             return
@@ -1957,6 +2048,42 @@ class QtDeskPet(QObject):
             return ui_text(self.interface_language, "error_network")
         return ui_text(self.interface_language, "error_generic")
 
+    def _localized_paragraph_offer(self, count: int, source_language: str) -> str:
+        source = LANGUAGE_NAMES_UI[self.interface_language][source_language]
+        unit = {
+            "zh": "词" if source_language in ("en", "fr") else "字符",
+            "en": "words" if source_language in ("en", "fr") else "characters",
+            "ja": "語" if source_language in ("en", "fr") else "文字",
+            "ko": "단어" if source_language in ("en", "fr") else "문자",
+            "fr": "mots" if source_language in ("en", "fr") else "caractères",
+        }[self.interface_language]
+        templates = {
+            "zh": "这段约 {count} 个{source}{unit}，超过速读范围。\n我不会自动调用；双击桌宠可查看段落概览。",
+            "en": "This section has about {count} {source} {unit}, beyond Quick mode.\nIt will not be sent automatically; double-click the pet for a paragraph overview.",
+            "ja": "この段落は約{count}{unit}（{source}）で、クイック翻訳の範囲を超えています。\n自動送信はしません。ペットをダブルクリックすると段落概要を確認できます。",
+            "ko": "이 문단은 약 {count}개 {source} {unit}로 빠른 번역 범위를 넘습니다.\n자동 전송하지 않습니다. 펫을 더블클릭하면 문단 개요를 볼 수 있습니다.",
+            "fr": "Ce passage contient environ {count} {unit} en {source}, au-delà du mode rapide.\nIl ne sera pas envoyé automatiquement ; double-cliquez sur le compagnon pour voir l’aperçu du paragraphe.",
+        }
+        return templates[self.interface_language].format(count=count, source=source, unit=unit)
+
+    def _localized_article_offer(self, count: int, source_language: str) -> str:
+        source = LANGUAGE_NAMES_UI[self.interface_language][source_language]
+        unit = {
+            "zh": "词" if source_language in ("en", "fr") else "字符",
+            "en": "words" if source_language in ("en", "fr") else "characters",
+            "ja": "語" if source_language in ("en", "fr") else "文字",
+            "ko": "단어" if source_language in ("en", "fr") else "문자",
+            "fr": "mots" if source_language in ("en", "fr") else "caractères",
+        }[self.interface_language]
+        templates = {
+            "zh": "这次复制了约 {count} 个{source}{unit}。\n不会自动处理整篇内容；需要时可以打开文章模式查看概览。",
+            "en": "You copied about {count} {source} {unit}.\nThe full text will not be processed automatically; open Article Mode when you want an overview.",
+            "ja": "約{count}{unit}（{source}）をコピーしました。\n全文は自動処理しません。必要なときに記事モードを開いて概要を確認できます。",
+            "ko": "약 {count}개 {source} {unit}를 복사했습니다.\n전체 글은 자동 처리하지 않습니다. 필요할 때 글 모드를 열어 개요를 확인할 수 있습니다.",
+            "fr": "Vous avez copié environ {count} {unit} en {source}.\nLe texte complet ne sera pas traité automatiquement ; ouvrez le mode article pour obtenir un aperçu.",
+        }
+        return templates[self.interface_language].format(count=count, source=source, unit=unit)
+
     def _show_demo(self) -> None:
         if self.current_article_text:
             self._open_article_panel()
@@ -2015,7 +2142,13 @@ class QtDeskPet(QObject):
                 )
             )
             return
-        if (self.current_source_language, self.current_target_language) != ("en", "zh"):
+        pair = (self.current_source_language, self.current_target_language)
+        quick_limit = (
+            AUTO_QUICK_MAX_WORDS
+            if self.current_source_language in ("en", "fr")
+            else AUTO_QUICK_MAX_MULTILINGUAL_UNITS
+        )
+        if pair != ("en", "zh") and self.current_word_count <= quick_limit:
             self._show_bubble(
                 TranslationResult(
                     "system",
@@ -2023,7 +2156,13 @@ class QtDeskPet(QObject):
                 )
             )
             return
-        mode = "paragraph" if self.current_word_count > AUTO_QUICK_MAX_WORDS else "explain"
+        if pair == ("en", "zh"):
+            mode = "paragraph" if self.current_word_count > AUTO_QUICK_MAX_WORDS else "explain"
+        else:
+            mode = (
+                f"paragraph_{self.current_source_language}_{self.current_target_language}"
+                f"_aux_{self.current_support_language or self.current_target_language}"
+            )
         logging.info(
             "qt_explain_requested mode=%s chars=%s words=%s",
             mode,
@@ -2072,11 +2211,20 @@ class QtDeskPet(QObject):
             self.article_panel.activateWindow()
             return
 
-        self.article_panel = ArticlePanel(source_text, word_count)
+        overview_only = self.current_article_overview_mode != "article_overview"
+        self.article_panel = ArticlePanel(
+            source_text,
+            word_count,
+            self.current_article_source_language or "en",
+            self.current_article_target_language or "zh",
+            self.interface_language,
+            overview_only=overview_only,
+        )
         self.article_panel.closed.connect(self._article_panel_closed)
         self.article_panel.overview_requested.connect(self._start_article_overview)
-        self.article_panel.translation_requested.connect(self._start_article_translation)
-        self.article_panel.difficulty_requested.connect(self._start_article_difficulty)
+        if not overview_only:
+            self.article_panel.translation_requested.connect(self._start_article_translation)
+            self.article_panel.difficulty_requested.connect(self._start_article_difficulty)
         screen = self.app.primaryScreen().availableGeometry()
         x = max(screen.left() + 24, screen.right() - self.article_panel.width() - 24)
         y = screen.top() + 48
@@ -2103,6 +2251,10 @@ class QtDeskPet(QObject):
         self.article_panel = None
         self.current_article_text = ""
         self.current_article_word_count = 0
+        self.current_article_source_language = ""
+        self.current_article_target_language = ""
+        self.current_article_support_language = ""
+        self.current_article_overview_mode = "article_overview"
         self.pet.set_state("loading" if self.active_operations else "idle")
         logging.info("qt_article_panel_closed")
 
@@ -2111,14 +2263,11 @@ class QtDeskPet(QObject):
         if result.mode == "error":
             return 12000
         if result.mode == "system":
-            loading_messages = {
-                ui_text("zh", "loading"),
-                ui_text("en", "loading"),
-            }
+            loading_messages = {ui_text(language, "loading") for language in SUPPORTED_LANGUAGES}
             return 15000 if result.text in loading_messages else 8000
         if result.mode == "explain":
             return 8000
-        if result.mode == "paragraph":
+        if result.mode == "paragraph" or multilingual_mode_profile(result.mode, "paragraph"):
             return 18000
         if result.mode == "full":
             return 25000
@@ -2143,6 +2292,8 @@ class QtDeskPet(QObject):
         body = localized_result_labels(result.text, self.interface_language).replace('"', "'")[:180]
         if is_quick_translation_mode(result.mode):
             subtitle = localized_direction_label(result.mode, self.interface_language)
+        elif result.mode == "paragraph" or multilingual_mode_profile(result.mode, "paragraph"):
+            subtitle = ui_text(self.interface_language, "title_paragraph")
         else:
             subtitle = {
                 "paragraph": ui_text(self.interface_language, "title_paragraph"),

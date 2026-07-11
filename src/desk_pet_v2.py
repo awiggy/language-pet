@@ -120,23 +120,29 @@ LANGUAGE_NAMES_EN = {
 }
 
 
-def build_multilingual_quick_prompt(source_language: str, target_language: str) -> str:
+def build_multilingual_quick_prompt(
+    source_language: str,
+    target_language: str,
+    support_language: str | None = None,
+) -> str:
     source_name = LANGUAGE_NAMES_ZH[source_language]
     target_name = LANGUAGE_NAMES_ZH[target_language]
-    if target_language == "zh":
-        output_rule = (
-            "只返回两行：翻译：... 要点：..."
-            "第一行用自然简体中文完整翻译；第二行只提示一个影响理解的语气或表达。"
-        )
-    elif target_language == "en":
+    support = support_language or target_language
+    support_name = LANGUAGE_NAMES_ZH[support]
+    if target_language == "en":
         output_rule = (
             "只返回两行：英文：... 表达提示：..."
-            "第一行用自然英文完整翻译；第二行只用中文提示一个重要的语气或用词选择。"
+            f"第一行用自然英文完整翻译；第二行用{support_name}提示一个重要的语气或用词选择。"
+        )
+    elif target_language == "zh":
+        output_rule = (
+            "只返回两行：翻译：... 要点：..."
+            f"第一行用自然简体中文完整翻译；第二行用{support_name}提示一个影响理解的语气或表达。"
         )
     else:
         output_rule = (
             f"只返回两行：翻译：... 要点：..."
-            f"第一行用自然{target_name}完整翻译；第二行也用{target_name}提示一个重要的语气或表达。"
+            f"第一行用自然{target_name}完整翻译；第二行用{support_name}提示一个重要的语气或表达。"
         )
     return (
         f"你是简洁、准确的{source_name}转{target_name}助手。"
@@ -144,6 +150,63 @@ def build_multilingual_quick_prompt(source_language: str, target_language: str) 
         f"{output_rule}"
         "保留原意、语气、专有名词、数字和否定关系。"
         "不要提供多个版本，不要例句，不要添加原文没有的信息。"
+    )
+
+
+def build_multilingual_paragraph_prompt(
+    source_language: str,
+    target_language: str,
+    support_language: str,
+) -> str:
+    source_name = LANGUAGE_NAMES_ZH[source_language]
+    target_name = LANGUAGE_NAMES_ZH[target_language]
+    support_name = LANGUAGE_NAMES_ZH[support_language]
+    labels = {
+        "zh": ("概览", "结构", "难点", "关键句"),
+        "en": ("Overview", "Structure", "Difficulties", "Key sentence"),
+        "ja": ("概要", "構成", "難点", "重要文"),
+        "ko": ("개요", "구조", "난점", "핵심 문장"),
+        "fr": ("Aperçu", "Structure", "Difficultés", "Phrase clé"),
+    }[target_language]
+    overview, structure, difficulties, key_sentence = labels
+    return (
+        f"你是帮助用户快速读懂{source_name}段落的阅读助手。"
+        "用户复制的是中等长度段落，不要逐句全文翻译，也不要添加原文没有的信息。"
+        f"概览、结构和关键句解释使用{target_name}；难点词组的释义使用{support_name}。"
+        "严格返回四段，每段单独换行："
+        f"{overview}：用一到两句话说明段落内容。"
+        f"{structure}：用简洁顺序说明内容如何推进。"
+        f"{difficulties}：挑3到4个影响理解的原文词组，给简短释义。"
+        f"{key_sentence}：保留一句最关键的原文，并给一句解释。"
+        "不要全文翻译，总长度保持适合一个桌面气泡阅读。"
+    )
+
+
+def build_multilingual_article_overview_prompt(
+    source_language: str,
+    target_language: str,
+    support_language: str,
+) -> str:
+    source_name = LANGUAGE_NAMES_ZH[source_language]
+    target_name = LANGUAGE_NAMES_ZH[target_language]
+    support_name = LANGUAGE_NAMES_ZH[support_language]
+    headings = {
+        "zh": ("主旨", "结构", "重点", "辅助提示"),
+        "en": ("Main idea", "Structure", "Key points", "Language note"),
+        "ja": ("主旨", "構成", "要点", "補助メモ"),
+        "ko": ("주제", "구조", "핵심", "보조 메모"),
+        "fr": ("Idée principale", "Structure", "Points clés", "Note d’aide"),
+    }[target_language]
+    main_idea, structure, key_points, support_note = headings
+    return (
+        f"你是帮助用户快速判断一篇{source_name}文章是否值得深入阅读的阅读助手。"
+        "只依据原文，不逐段翻译，不添加原文没有的事实、建议或评价。"
+        f"主体说明使用{target_name}；重点中的必要术语可附一条{support_name}短释义。"
+        "请使用 Markdown，严格按四个二级标题返回：\n"
+        f"## {main_idea}\n用2到3句话说明核心内容。\n\n"
+        f"## {structure}\n说明文章各部分如何推进。\n\n"
+        f"## {key_points}\n列出3到5条最值得注意的信息。\n\n"
+        f"## {support_note}\n只用{support_name}补充1到2条帮助理解的术语或语气提示。"
     )
 
 EXPLAIN_PROMPT = (
@@ -438,7 +501,26 @@ def choose_target_language(
     return secondary if source_language == primary else primary
 
 
-def translation_mode_for(source_language: str, target_language: str) -> str:
+def choose_support_language(
+    source_language: str,
+    primary_language: str,
+    secondary_language: str,
+    target_language: str,
+) -> str:
+    """Choose the visible helper language without echoing the source language."""
+    other_profile_language = (
+        secondary_language if target_language == primary_language else primary_language
+    )
+    return target_language if other_profile_language == source_language else other_profile_language
+
+
+def translation_mode_for(
+    source_language: str,
+    target_language: str,
+    support_language: str | None = None,
+) -> str:
+    if support_language:
+        return f"quick_{source_language}_{target_language}_aux_{support_language}"
     if (source_language, target_language) == ("en", "zh"):
         return "quick"
     if (source_language, target_language) == ("zh", "en"):
@@ -446,17 +528,33 @@ def translation_mode_for(source_language: str, target_language: str) -> str:
     return f"quick_{source_language}_{target_language}"
 
 
-def quick_mode_languages(mode: str) -> tuple[str, str] | None:
+def quick_mode_profile(mode: str) -> tuple[str, str, str] | None:
     if mode == "quick":
-        return "en", "zh"
+        return "en", "zh", "zh"
     if mode == "quick_zh_en":
-        return "zh", "en"
-    match = re.fullmatch(r"quick_(zh|en|ja|ko|fr)_(zh|en|ja|ko|fr)", mode)
-    if not match:
+        return "zh", "en", "zh"
+    match = re.fullmatch(
+        r"quick_(zh|en|ja|ko|fr)_(zh|en|ja|ko|fr)(?:_aux_(zh|en|ja|ko|fr))?",
+        mode,
+    )
+    if not match or match.group(1) == match.group(2):
         return None
-    if match.group(1) == match.group(2):
+    return match.group(1), match.group(2), match.group(3) or match.group(2)
+
+
+def quick_mode_languages(mode: str) -> tuple[str, str] | None:
+    profile = quick_mode_profile(mode)
+    return profile[:2] if profile else None
+
+
+def multilingual_mode_profile(mode: str, prefix: str) -> tuple[str, str, str] | None:
+    match = re.fullmatch(
+        rf"{re.escape(prefix)}_(zh|en|ja|ko|fr)_(zh|en|ja|ko|fr)_aux_(zh|en|ja|ko|fr)",
+        mode,
+    )
+    if not match or match.group(1) == match.group(2):
         return None
-    return match.group(1), match.group(2)
+    return match.group(1), match.group(2), match.group(3)
 
 
 def is_quick_translation_mode(mode: str) -> bool:
@@ -473,7 +571,7 @@ def translation_direction_label(mode: str) -> str:
 
 
 def _split_long_article_block(block: str, max_chars: int) -> list[str]:
-    sentences = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"'])", block.strip())
+    sentences = re.split(r"(?<=[.!?。！？])(?:\s+|(?=[^\s]))", block.strip())
     chunks: list[str] = []
     current = ""
 
@@ -765,18 +863,24 @@ class DeepSeekClient:
             "article_difficulty": ARTICLE_DIFFICULTY_PROMPT,
         }
         prompt = prompts.get(mode)
-        mode_languages = quick_mode_languages(mode)
-        if prompt is None and mode_languages:
-            prompt = build_multilingual_quick_prompt(*mode_languages)
+        quick_profile = quick_mode_profile(mode)
+        paragraph_profile = multilingual_mode_profile(mode, "paragraph")
+        article_overview_profile = multilingual_mode_profile(mode, "article_overview")
+        if prompt is None and quick_profile:
+            prompt = build_multilingual_quick_prompt(*quick_profile)
+        elif prompt is None and paragraph_profile:
+            prompt = build_multilingual_paragraph_prompt(*paragraph_profile)
+        elif prompt is None and article_overview_profile:
+            prompt = build_multilingual_article_overview_prompt(*article_overview_profile)
         if prompt is None:
             prompt = QUICK_PROMPT
-        if mode in ("article_overview", "article_difficulty"):
+        if mode in ("article_overview", "article_difficulty") or article_overview_profile:
             input_limit = ARTICLE_INPUT_MAX_CHARS + 2000
         elif mode == "article_translation":
             input_limit = 2400
         else:
             input_limit = 2000
-        if mode in ("article_overview", "article_difficulty"):
+        if mode in ("article_overview", "article_difficulty") or article_overview_profile:
             user_content = prepare_article_overview_text(text)[:input_limit]
         else:
             user_content = text[:input_limit]
@@ -789,7 +893,12 @@ class DeepSeekClient:
             "article_overview": 500,
             "article_translation": 1200,
             "article_difficulty": 1000,
-        }.get(mode, 220 if mode_languages else 90)
+        }.get(
+            mode,
+            500
+            if article_overview_profile
+            else (340 if paragraph_profile else (220 if quick_profile else 90)),
+        )
         payload = json.dumps(
             {
                 "model": self.model,
@@ -798,7 +907,7 @@ class DeepSeekClient:
                     {"role": "user", "content": user_content},
                 ],
                 "max_tokens": max_tokens,
-                "temperature": 0.3 if mode == "article_difficulty" else (0.2 if is_quick_translation_mode(mode) or mode in ("full", "article_translation") else (0.35 if mode == "article_overview" else 0.6)),
+                "temperature": 0.3 if mode == "article_difficulty" else (0.2 if is_quick_translation_mode(mode) or mode in ("full", "article_translation") else (0.35 if mode == "article_overview" or article_overview_profile else 0.6)),
             }
         ).encode()
 
@@ -806,7 +915,7 @@ class DeepSeekClient:
         request.add_header("Content-Type", "application/json")
         request.add_header("Authorization", f"Bearer {self.api_key}")
 
-        timeout_seconds = 25 if mode in ("article_overview", "article_translation", "article_difficulty") else 12
+        timeout_seconds = 25 if mode in ("article_overview", "article_translation", "article_difficulty") or article_overview_profile else 12
         with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
             body = json.loads(response.read())
             content = body["choices"][0]["message"]["content"]
