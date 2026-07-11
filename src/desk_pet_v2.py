@@ -286,6 +286,7 @@ class MissingAPIKeyError(RuntimeError):
 class TranslationResult:
     mode: str
     text: str
+    cacheable: bool = True
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -566,7 +567,9 @@ def quick_support_language_matches(text: str, support_language: str) -> bool:
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     if len(lines) < 2:
         return False
-    note = lines[1]
+    note = re.sub(r"^[^:：\n]{1,32}[:：]\s*", "", lines[1], count=1).strip()
+    if not note:
+        return False
     hangul = len(re.findall(r"[\uac00-\ud7af]", note))
     kana = len(re.findall(r"[\u3040-\u30ff]", note))
     han = len(re.findall(r"[\u3400-\u4dbf\u4e00-\u9fff]", note))
@@ -973,7 +976,11 @@ class DeepSeekClient:
         first_line = next((line.strip() for line in content.splitlines() if line.strip()), "")
         note_label = "表达提示" if quick_profile and quick_profile[1] == "en" else "要点"
         repaired_content = f"{first_line}\n{note_label}：{fallback_notes[quick_profile[2]]}"
-        return TranslationResult(mode=mode, text=format_result_text(mode, repaired_content))
+        return TranslationResult(
+            mode=mode,
+            text=format_result_text(mode, repaired_content),
+            cacheable=False,
+        )
 
 
 def load_api_key() -> str:

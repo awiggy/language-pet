@@ -1759,7 +1759,14 @@ class QtDeskPet(QObject):
     def _perform_translation(self, text: str, mode: str) -> None:
         try:
             result = self.client.translate(text, mode)
-            self.result_cache[(mode, text)] = result
+            if result.cacheable:
+                self.result_cache[(mode, text)] = result
+            else:
+                logging.warning(
+                    "qt_result_not_cached mode=%s chars=%s",
+                    mode,
+                    len(text),
+                )
             self.bridge.succeeded.emit(result, text)
         except Exception as exc:
             logging.exception("qt_translation_failed mode=%s", mode)
