@@ -179,6 +179,146 @@ UI_TEXT = {
         "no_full": "There is no source text to translate yet. Copy some English text first.",
         "short_only": "This multilingual version currently handles short text only. Copy a shorter section for now.",
     },
+    "ja": {
+        "menu_primary": "主な読書言語",
+        "menu_secondary": "第二言語",
+        "menu_interface": "表示言語",
+        "menu_follow": "主な読書言語に合わせる",
+        "menu_exit": "Language Petを終了",
+        "title_quick": "クイック翻訳",
+        "title_explain": "詳しい説明",
+        "title_paragraph": "段落ガイド",
+        "title_full": "全文翻訳",
+        "title_article_offer": "記事モード",
+        "title_system": "システム",
+        "title_error": "確認が必要です",
+        "subtitle_quick": "翻訳が完了しました",
+        "subtitle_english": "英語表現を作成しました",
+        "subtitle_explain": "必要なときだけ詳しく確認",
+        "subtitle_paragraph": "全文翻訳の前に構成を確認",
+        "subtitle_full": "選択した文章の完全な翻訳",
+        "subtitle_article_offer": "長文を開くか選べます",
+        "subtitle_system": "現在の状態",
+        "subtitle_error": "このリクエストを一時停止しました",
+        "footer_new_english": "新しい英語をコピーすると再実行します",
+        "footer_compressed": "結果を短縮しました。ダブルクリックで段落ガイドを表示",
+        "footer_new_bilingual": "新しい中国語または英語をコピーすると再実行します",
+        "footer_target": "右クリックで言語設定を変更できます",
+        "footer_error": "ネットワークまたはAPIキーを確認してください",
+        "button_explain": "詳しく説明",
+        "button_full": "全文翻訳を見る",
+        "button_article": "記事モードを開く",
+        "startup": "Language Petを起動しました。対応言語のテキストをコピーすると自動翻訳します。右クリックで設定または終了できます。",
+        "loading": "クリップボードのテキストを受け取りました。翻訳中…",
+        "settings_changed": "言語設定を更新しました。\n主な言語：{primary}\n第二言語：{secondary}\n表示言語：{interface}",
+        "same_language": "主な読書言語と第二言語は別の言語にしてください。",
+        "quick_over_limit": "この{source}テキストは約{count}{unit}あり、現在のクイック翻訳の上限を超えています。\n段落・記事モードはv3.2-C / Dで対応します。",
+        "clipboard_missing": "現在の環境ではクリップボードを読み取れません。",
+        "error_timeout": "応答に時間がかかりすぎました。しばらくしてからもう一度コピーしてください。",
+        "error_key": "APIキーが無効な可能性があります。.envまたは環境変数を確認してください。",
+        "error_network": "翻訳サービスに接続できません。ネットワークを確認してください。",
+        "error_generic": "翻訳に失敗しました。しばらくしてからもう一度お試しください。",
+        "no_explain": "説明する英語テキストがありません。先に英語をコピーしてください。",
+        "quick_only": "現在の多言語版はクイック翻訳のみ対応しています。詳しい説明と書き換えは後で追加します。",
+        "no_full": "翻訳する原文がありません。先にテキストをコピーしてください。",
+        "short_only": "現在の多言語版は短文のみ対応しています。短く分けてコピーしてください。",
+    },
+    "ko": {
+        "menu_primary": "주요 읽기 언어",
+        "menu_secondary": "보조 언어",
+        "menu_interface": "인터페이스 언어",
+        "menu_follow": "주요 읽기 언어 따르기",
+        "menu_exit": "Language Pet 종료",
+        "title_quick": "빠른 번역",
+        "title_explain": "자세한 설명",
+        "title_paragraph": "문단 가이드",
+        "title_full": "전체 번역",
+        "title_article_offer": "글 모드",
+        "title_system": "시스템",
+        "title_error": "확인이 필요합니다",
+        "subtitle_quick": "번역이 완료되었습니다",
+        "subtitle_english": "영어 표현을 만들었습니다",
+        "subtitle_explain": "필요할 때만 자세히 보기",
+        "subtitle_paragraph": "전체 번역 전에 구조 확인",
+        "subtitle_full": "선택한 원문의 전체 번역",
+        "subtitle_article_offer": "긴 글을 열지 선택할 수 있습니다",
+        "subtitle_system": "현재 상태",
+        "subtitle_error": "이번 요청을 잠시 중단했습니다",
+        "footer_new_english": "새 영어를 복사하면 다시 실행됩니다",
+        "footer_compressed": "결과를 줄였습니다. 더블클릭하면 문단 가이드를 봅니다",
+        "footer_new_bilingual": "새 중국어나 영어를 복사하면 다시 실행됩니다",
+        "footer_target": "오른쪽 클릭으로 언어 설정을 변경할 수 있습니다",
+        "footer_error": "네트워크 또는 API 키를 확인하세요",
+        "button_explain": "더 자세히",
+        "button_full": "전체 번역 보기",
+        "button_article": "글 모드 열기",
+        "startup": "Language Pet이 실행 중입니다. 지원 언어를 복사하면 자동 번역합니다. 오른쪽 클릭으로 설정하거나 종료할 수 있습니다.",
+        "loading": "클립보드 텍스트를 받았습니다. 번역 중…",
+        "settings_changed": "언어 설정을 업데이트했습니다.\n주요 언어: {primary}\n보조 언어: {secondary}\n인터페이스: {interface}",
+        "same_language": "주요 읽기 언어와 보조 언어는 달라야 합니다.",
+        "quick_over_limit": "이 {source} 텍스트는 약 {count}{unit}이며 현재 빠른 번역 범위를 넘습니다.\n문단 및 글 모드는 v3.2-C / D에서 지원합니다.",
+        "clipboard_missing": "현재 환경에서 클립보드 내용을 읽을 수 없습니다.",
+        "error_timeout": "응답 시간이 너무 길었습니다. 잠시 후 다시 복사해 주세요.",
+        "error_key": "API 키가 올바르지 않을 수 있습니다. .env 또는 환경 변수를 확인하세요.",
+        "error_network": "번역 서비스에 연결할 수 없습니다. 네트워크를 확인하세요.",
+        "error_generic": "번역 요청에 실패했습니다. 잠시 후 다시 시도하세요.",
+        "no_explain": "설명할 영어 텍스트가 없습니다. 먼저 영어를 복사하세요.",
+        "quick_only": "현재 다국어 버전은 빠른 번역만 지원합니다. 자세한 설명과 다시 쓰기는 나중에 추가됩니다.",
+        "no_full": "번역할 원문이 없습니다. 먼저 텍스트를 복사하세요.",
+        "short_only": "현재 다국어 버전은 짧은 텍스트만 지원합니다. 더 짧게 나누어 복사하세요.",
+    },
+    "fr": {
+        "menu_primary": "Langue de lecture principale",
+        "menu_secondary": "Langue secondaire",
+        "menu_interface": "Langue de l’interface",
+        "menu_follow": "Suivre la langue principale",
+        "menu_exit": "Quitter Language Pet",
+        "title_quick": "Traduction rapide",
+        "title_explain": "Explication détaillée",
+        "title_paragraph": "Guide du paragraphe",
+        "title_full": "Traduction complète",
+        "title_article_offer": "Mode article",
+        "title_system": "Système",
+        "title_error": "Une vérification est nécessaire",
+        "subtitle_quick": "Traduction terminée",
+        "subtitle_english": "Version anglaise générée",
+        "subtitle_explain": "Approfondir uniquement si nécessaire",
+        "subtitle_paragraph": "Voir la structure avant la traduction complète",
+        "subtitle_full": "Traduction complète du texte sélectionné",
+        "subtitle_article_offer": "Vous choisissez d’ouvrir ou non le texte long",
+        "subtitle_system": "État actuel",
+        "subtitle_error": "Cette demande a été mise en pause",
+        "footer_new_english": "Copiez un nouveau texte anglais pour relancer",
+        "footer_compressed": "Résultat raccourci ; double-cliquez pour le guide du paragraphe",
+        "footer_new_bilingual": "Copiez un nouveau texte chinois ou anglais pour relancer",
+        "footer_target": "Cliquez avec le bouton droit pour modifier les langues",
+        "footer_error": "Vérifiez le réseau ou la clé API, puis réessayez",
+        "button_explain": "Expliquer davantage",
+        "button_full": "Voir la traduction complète",
+        "button_article": "Ouvrir le mode article",
+        "startup": "Language Pet est actif. Copiez un texte pris en charge pour le traduire automatiquement ; cliquez avec le bouton droit pour les réglages ou pour quitter.",
+        "loading": "Texte du presse-papiers reçu. Traduction en cours…",
+        "settings_changed": "Paramètres de langue mis à jour.\nLangue principale : {primary}\nLangue secondaire : {secondary}\nInterface : {interface}",
+        "same_language": "Les langues principale et secondaire doivent être différentes.",
+        "quick_over_limit": "Ce texte {source} contient environ {count} {unit}, au-delà de la limite de traduction rapide.\nLes modes paragraphe et article seront ajoutés dans v3.2-C / D.",
+        "clipboard_missing": "Le presse-papiers n’est pas accessible dans cet environnement.",
+        "error_timeout": "La réponse a pris trop de temps. Réessayez de copier le texte plus tard.",
+        "error_key": "La clé API est peut-être invalide. Vérifiez .env ou la variable d’environnement.",
+        "error_network": "Impossible de joindre le service de traduction. Vérifiez la connexion réseau.",
+        "error_generic": "La traduction a échoué. Réessayez plus tard.",
+        "no_explain": "Aucun texte anglais à expliquer. Copiez d’abord un texte anglais.",
+        "quick_only": "Cette version multilingue ne prend actuellement en charge que la traduction rapide. Les explications et reformulations seront ajoutées plus tard.",
+        "no_full": "Aucun texte source à traduire. Copiez d’abord un texte.",
+        "short_only": "Cette version multilingue ne traite actuellement que les textes courts. Copiez une section plus courte.",
+    },
+}
+
+LANGUAGE_NAMES_UI = {
+    "zh": {"zh": "中文", "en": "英文", "ja": "日文", "ko": "韩文", "fr": "法文"},
+    "en": LANGUAGE_NAMES_EN,
+    "ja": {"zh": "中国語", "en": "英語", "ja": "日本語", "ko": "韓国語", "fr": "フランス語"},
+    "ko": {"zh": "중국어", "en": "영어", "ja": "일본어", "ko": "한국어", "fr": "프랑스어"},
+    "fr": {"zh": "chinois", "en": "anglais", "ja": "japonais", "ko": "coréen", "fr": "français"},
 }
 
 
@@ -189,9 +329,9 @@ def ui_text(language: str, key: str, **values) -> str:
 
 
 def effective_interface_language(mode: str, primary_language: str) -> str:
-    if mode in ("zh", "en"):
+    if mode in UI_TEXT:
         return mode
-    return primary_language if primary_language in ("zh", "en") else "en"
+    return primary_language if primary_language in UI_TEXT else "en"
 
 
 def localized_direction_label(mode: str, interface_language: str) -> str:
@@ -199,18 +339,26 @@ def localized_direction_label(mode: str, interface_language: str) -> str:
     if not languages or interface_language == "zh":
         return translation_direction_label(mode)
     source_language, target_language = languages
-    return f"{LANGUAGE_NAMES_EN[source_language]} → {LANGUAGE_NAMES_EN[target_language]}"
+    names = LANGUAGE_NAMES_UI.get(interface_language, LANGUAGE_NAMES_EN)
+    return f"{names[source_language]} → {names[target_language]}"
 
 
 def localized_result_labels(text: str, interface_language: str) -> str:
-    if interface_language != "en":
+    if interface_language == "zh":
         return text
+    labels = {
+        "en": ("Translation: ", "Note: ", "English: ", "Note: "),
+        "ja": ("翻訳：", "ポイント：", "英語：", "表現のヒント："),
+        "ko": ("번역: ", "포인트: ", "영어: ", "표현 팁: "),
+        "fr": ("Traduction : ", "Point clé : ", "Anglais : ", "Conseil : "),
+    }
+    translation, note, english, expression = labels.get(interface_language, labels["en"])
     replacements = {
-        "翻译：": "Translation: ",
-        "译文：": "Translation: ",
-        "要点：": "Note: ",
-        "英文：": "English: ",
-        "表达提示：": "Note: ",
+        "翻译：": translation,
+        "译文：": translation,
+        "要点：": note,
+        "英文：": english,
+        "表达提示：": expression,
     }
     localized_lines: list[str] = []
     for line in text.splitlines():
@@ -353,10 +501,8 @@ class PetWidget(QWidget):
         interface_menu = menu.addMenu(ui_text(self.interface_language, "menu_interface"))
         interface_group = QActionGroup(menu)
         interface_group.setExclusive(True)
-        interface_options = (
-            ("follow", ui_text(self.interface_language, "menu_follow")),
-            ("zh", "中文"),
-            ("en", "English"),
+        interface_options = (("follow", ui_text(self.interface_language, "menu_follow")),) + tuple(
+            (language, LANGUAGE_NATIVE_NAMES[language]) for language in SUPPORTED_LANGUAGES
         )
         interface_actions = []
         for mode, label in interface_options:
@@ -626,7 +772,7 @@ class BubbleWidget(QFrame):
         self.result = result
         self.has_source = has_source
         self.source_word_count = source_word_count
-        self.interface_language = interface_language if interface_language in ("zh", "en") else "zh"
+        self.interface_language = interface_language if interface_language in UI_TEXT else "zh"
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
@@ -1161,7 +1307,9 @@ class QtDeskPet(QObject):
         )
         stored_interface = str(self.settings.value("interface_language_mode", "follow"))
         self.interface_language_mode = (
-            stored_interface if stored_interface in ("follow", "zh", "en") else "follow"
+            stored_interface
+            if stored_interface in ("follow",) + SUPPORTED_LANGUAGES
+            else "follow"
         )
         self.interface_language = effective_interface_language(
             self.interface_language_mode,
@@ -1235,7 +1383,7 @@ class QtDeskPet(QObject):
             return
         interface_label = (
             LANGUAGE_NATIVE_NAMES[self.interface_language_mode]
-            if self.interface_language_mode in ("zh", "en")
+            if self.interface_language_mode in SUPPORTED_LANGUAGES
             else f"{ui_text(self.interface_language, 'menu_follow')} ({LANGUAGE_NATIVE_NAMES[self.interface_language]})"
         )
         self._show_bubble(
@@ -1281,7 +1429,7 @@ class QtDeskPet(QObject):
         self._refresh_language_settings()
 
     def _set_interface_language_mode(self, mode: str) -> None:
-        if mode not in ("follow", "zh", "en") or mode == self.interface_language_mode:
+        if mode not in ("follow",) + SUPPORTED_LANGUAGES or mode == self.interface_language_mode:
             return
         self.interface_language_mode = mode
         self._refresh_language_settings()
@@ -1372,12 +1520,26 @@ class QtDeskPet(QObject):
                 unit_count,
             )
             if unit_count > unit_limit:
-                if self.interface_language == "en":
-                    source_label = LANGUAGE_NAMES_EN[source_language]
-                    unit_label = "words" if source_language in ("en", "fr") else "characters"
-                else:
-                    source_label = LANGUAGE_NATIVE_NAMES[source_language]
-                    unit_label = "词" if source_language in ("en", "fr") else "字符"
+                source_label = LANGUAGE_NAMES_UI[self.interface_language][source_language]
+                word_units = {
+                    "zh": "词",
+                    "en": "words",
+                    "ja": "語",
+                    "ko": "단어",
+                    "fr": "mots",
+                }
+                character_units = {
+                    "zh": "字符",
+                    "en": "characters",
+                    "ja": "文字",
+                    "ko": "문자",
+                    "fr": "caractères",
+                }
+                unit_label = (
+                    word_units[self.interface_language]
+                    if source_language in ("en", "fr")
+                    else character_units[self.interface_language]
+                )
                 self.pet.set_state("loading" if self.active_operations else "idle")
                 self._show_bubble(
                     TranslationResult(
@@ -1981,17 +2143,12 @@ class QtDeskPet(QObject):
         body = localized_result_labels(result.text, self.interface_language).replace('"', "'")[:180]
         if is_quick_translation_mode(result.mode):
             subtitle = localized_direction_label(result.mode, self.interface_language)
-        elif self.interface_language == "en":
-            subtitle = {
-                "paragraph": "Paragraph guide",
-                "full": "Full translation",
-            }.get(result.mode, "Explanation")
         else:
             subtitle = {
-                "paragraph": "段落解释",
-                "full": "完整翻译",
-            }.get(result.mode, "解释结果")
-        notification_title = "Language Pet" if self.interface_language == "en" else "语言桌宠"
+                "paragraph": ui_text(self.interface_language, "title_paragraph"),
+                "full": ui_text(self.interface_language, "title_full"),
+            }.get(result.mode, ui_text(self.interface_language, "title_explain"))
+        notification_title = "语言桌宠" if self.interface_language == "zh" else "Language Pet"
         script = (
             f'display notification "{body}" with title "{notification_title}" '
             f'subtitle "{subtitle}"'
