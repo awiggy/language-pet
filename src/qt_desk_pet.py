@@ -122,6 +122,7 @@ UI_TEXT = {
         "footer_compressed": "结果已压缩；双击我看段落解释",
         "footer_new_bilingual": "复制新的中文或英文会再次触发",
         "footer_target": "右键桌宠可调整语言设置",
+        "footer_full_primary": "完整翻译只使用主要语言；需要其他语言时，请右键切换主要语言后重新生成",
         "footer_error": "可检查网络、API key 或稍后重试",
         "button_explain": "再解释一下",
         "button_full": "查看完整翻译",
@@ -166,6 +167,7 @@ UI_TEXT = {
         "footer_compressed": "Result shortened; double-click the pet for a paragraph guide",
         "footer_new_bilingual": "Copy new Chinese or English text to trigger again",
         "footer_target": "Right-click the pet to change language settings",
+        "footer_full_primary": "Full translation uses the primary language only; right-click to change it and regenerate",
         "footer_error": "Check the network or API key, then try again",
         "button_explain": "Explain more",
         "button_full": "View full translation",
@@ -210,6 +212,7 @@ UI_TEXT = {
         "footer_compressed": "結果を短縮しました。ダブルクリックで段落ガイドを表示",
         "footer_new_bilingual": "新しい中国語または英語をコピーすると再実行します",
         "footer_target": "右クリックで言語設定を変更できます",
+        "footer_full_primary": "全文翻訳は主な言語のみを使用します。別の言語が必要な場合は右クリックで変更して再生成してください",
         "footer_error": "ネットワークまたはAPIキーを確認してください",
         "button_explain": "詳しく説明",
         "button_full": "全文翻訳を見る",
@@ -254,6 +257,7 @@ UI_TEXT = {
         "footer_compressed": "결과를 줄였습니다. 더블클릭하면 문단 가이드를 봅니다",
         "footer_new_bilingual": "새 중국어나 영어를 복사하면 다시 실행됩니다",
         "footer_target": "오른쪽 클릭으로 언어 설정을 변경할 수 있습니다",
+        "footer_full_primary": "전체 번역은 주요 언어만 사용합니다. 다른 언어가 필요하면 오른쪽 클릭으로 변경한 뒤 다시 생성하세요",
         "footer_error": "네트워크 또는 API 키를 확인하세요",
         "button_explain": "더 자세히",
         "button_full": "전체 번역 보기",
@@ -298,6 +302,7 @@ UI_TEXT = {
         "footer_compressed": "Résultat raccourci ; double-cliquez pour le guide du paragraphe",
         "footer_new_bilingual": "Copiez un nouveau texte chinois ou anglais pour relancer",
         "footer_target": "Cliquez avec le bouton droit pour modifier les langues",
+        "footer_full_primary": "La traduction complète utilise uniquement la langue principale ; changez-la par clic droit puis régénérez",
         "footer_error": "Vérifiez le réseau ou la clé API, puis réessayez",
         "button_explain": "Expliquer davantage",
         "button_full": "Voir la traduction complète",
@@ -337,6 +342,7 @@ ARTICLE_UI = {
         "meta_words": "约 {count} 个{source}词 · {paragraphs} 个内容段",
         "meta_chars": "约 {count} 个{source}字符 · {paragraphs} 个内容段",
         "overview_only": "本轮先开放概览与原文；完整翻译和难点将在后续验收后接入。",
+        "full_primary_hint": "完整翻译只使用主要语言；需要其他语言时，请右键切换主要语言后重新生成。",
     },
     "en": {
         "window": "Language Pet · Article Mode", "title": "Article Mode", "close": "Close",
@@ -347,6 +353,7 @@ ARTICLE_UI = {
         "meta_words": "About {count} {source} words · {paragraphs} sections",
         "meta_chars": "About {count} {source} characters · {paragraphs} sections",
         "overview_only": "This test round includes Overview and Original only. Full translation and difficulties come after acceptance.",
+        "full_primary_hint": "Full translation uses the primary language only. Right-click to change it, then regenerate.",
     },
     "ja": {
         "window": "Language Pet・記事モード", "title": "記事モード", "close": "閉じる",
@@ -357,6 +364,7 @@ ARTICLE_UI = {
         "meta_words": "約{count}語（{source}）・{paragraphs}段落",
         "meta_chars": "約{count}文字（{source}）・{paragraphs}段落",
         "overview_only": "今回のテストは概要と原文のみです。全文翻訳と難点は確認後に追加します。",
+        "full_primary_hint": "全文翻訳は主な言語のみを使用します。別の言語が必要な場合は右クリックで変更して再生成してください。",
     },
     "ko": {
         "window": "Language Pet · 글 모드", "title": "글 모드", "close": "닫기",
@@ -367,6 +375,7 @@ ARTICLE_UI = {
         "meta_words": "약 {count}개 {source} 단어 · {paragraphs}개 문단",
         "meta_chars": "약 {count}개 {source} 문자 · {paragraphs}개 문단",
         "overview_only": "이번 테스트는 개요와 원문만 제공합니다. 전체 번역과 난점은 확인 후 추가합니다.",
+        "full_primary_hint": "전체 번역은 주요 언어만 사용합니다. 다른 언어가 필요하면 오른쪽 클릭으로 변경한 뒤 다시 생성하세요.",
     },
     "fr": {
         "window": "Language Pet · Mode article", "title": "Mode article", "close": "Fermer",
@@ -377,6 +386,7 @@ ARTICLE_UI = {
         "meta_words": "Environ {count} mots en {source} · {paragraphs} sections",
         "meta_chars": "Environ {count} caractères en {source} · {paragraphs} sections",
         "overview_only": "Ce test comprend uniquement l’aperçu et l’original. La traduction complète et les difficultés viendront après validation.",
+        "full_primary_hint": "La traduction complète utilise uniquement la langue principale. Changez-la par clic droit, puis régénérez.",
     },
 }
 
@@ -958,6 +968,8 @@ class BubbleWidget(QFrame):
             footer = ui_text(self.interface_language, "footer_new_bilingual")
         elif quick_languages and has_source:
             footer = localized_profile_footer(result.mode, self.interface_language)
+        elif result.mode == "full":
+            footer = ui_text(self.interface_language, "footer_full_primary")
         elif result.mode == "error":
             footer = ui_text(self.interface_language, "footer_error")
         if quick_languages == ("en", "zh") and has_source:
@@ -986,7 +998,10 @@ class BubbleWidget(QFrame):
             explain_button.clicked.connect(self.explain_requested.emit)
             layout.addSpacing(5)
             layout.addWidget(explain_button, alignment=Qt.AlignmentFlag.AlignRight)
-        elif result.mode == "paragraph" and has_source:
+        elif (
+            result.mode == "paragraph"
+            or (paragraph_profile and paragraph_profile[:2] == ("en", "zh"))
+        ) and has_source:
             full_button = QPushButton(ui_text(self.interface_language, "button_full"))
             full_button.setCursor(Qt.CursorShape.PointingHandCursor)
             full_button.setStyleSheet(
@@ -1040,6 +1055,7 @@ class BubbleWidget(QFrame):
             layout.addWidget(article_button, alignment=Qt.AlignmentFlag.AlignRight)
         if footer:
             label = self._label(footer, "#747b90", 11)
+            label.setWordWrap(True)
             label.setAlignment(Qt.AlignmentFlag.AlignRight)
             layout.addSpacing(4)
             layout.addWidget(label)
@@ -1171,6 +1187,10 @@ class ArticlePanel(QWidget):
             self.translation_button,
             alignment=Qt.AlignmentFlag.AlignRight,
         )
+        translation_hint = QLabel(article_text(interface_language, "full_primary_hint"))
+        translation_hint.setWordWrap(True)
+        translation_hint.setObjectName("articleMeta")
+        translation_layout.addWidget(translation_hint)
         self.tabs.addTab(translation_page, article_text(interface_language, "translation"))
         difficulty_page = QWidget()
         difficulty_layout = QVBoxLayout(difficulty_page)
@@ -2170,8 +2190,8 @@ class QtDeskPet(QObject):
                 )
             )
             return
-        if pair == ("en", "zh"):
-            mode = "paragraph" if self.current_word_count > AUTO_QUICK_MAX_WORDS else "explain"
+        if pair == ("en", "zh") and self.current_word_count <= AUTO_QUICK_MAX_WORDS:
+            mode = "explain"
         else:
             mode = (
                 f"paragraph_{self.current_source_language}_{self.current_target_language}"

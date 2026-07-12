@@ -167,22 +167,22 @@ def build_multilingual_paragraph_prompt(
     target_name = LANGUAGE_NAMES_ZH[target_language]
     support_name = LANGUAGE_NAMES_ZH[support_language]
     labels = {
-        "zh": ("概览", "结构", "难点", "关键句"),
-        "en": ("Overview", "Structure", "Difficulties", "Key sentence"),
-        "ja": ("概要", "構成", "難点", "重要文"),
-        "ko": ("개요", "구조", "난점", "핵심 문장"),
-        "fr": ("Aperçu", "Structure", "Difficultés", "Phrase clé"),
+        "zh": ("概览", "结构", "关键句", "语言辅助"),
+        "en": ("Overview", "Structure", "Key sentence", "Language support"),
+        "ja": ("概要", "構成", "重要文", "言語サポート"),
+        "ko": ("개요", "구조", "핵심 문장", "언어 도움"),
+        "fr": ("Aperçu", "Structure", "Phrase clé", "Aide linguistique"),
     }[target_language]
-    overview, structure, difficulties, key_sentence = labels
+    overview, structure, key_sentence, support_section = labels
     return (
         f"你是帮助用户快速读懂{source_name}段落的阅读助手。"
         "用户复制的是中等长度段落，不要逐句全文翻译，也不要添加原文没有的信息。"
-        f"概览、结构和关键句解释使用{target_name}；难点词组的释义使用{support_name}。"
+        f"概览、结构和关键句解释使用{target_name}；语言辅助区只使用{support_name}。"
         "严格返回四段，每段单独换行："
         f"{overview}：用一到两句话说明段落内容。"
         f"{structure}：用简洁顺序说明内容如何推进。"
-        f"{difficulties}：挑3到4个影响理解的原文词组，给简短释义。"
         f"{key_sentence}：保留一句最关键的原文，并给一句解释。"
+        f"{support_section}：挑2到3个影响理解的原文表达，只用{support_name}给出简短释义，写在同一段。"
         "不要全文翻译，总长度保持适合一个桌面气泡阅读。"
     )
 
@@ -616,6 +616,108 @@ SUPPORT_NOTE_PROMPTS = {
     ),
 }
 
+PARAGRAPH_SUPPORT_LABELS = {
+    "zh": "语言辅助",
+    "en": "Language support",
+    "ja": "言語サポート",
+    "ko": "언어 도움",
+    "fr": "Aide linguistique",
+}
+
+ARTICLE_SUPPORT_LABELS = {
+    "zh": "辅助提示",
+    "en": "Language note",
+    "ja": "補助メモ",
+    "ko": "보조 메모",
+    "fr": "Note d’aide",
+}
+
+SUPPORT_SECTION_PROMPTS = {
+    "zh": (
+        "你只负责生成一个简短的语言辅助区。只用简体中文解释2到3个最影响理解的原文表达。"
+        "每项格式为“原文表达 — 中文释义”，不要标题，不要概括全文。"
+    ),
+    "en": (
+        "Create a compact language-support section in English only. Explain 2–3 source expressions that most affect comprehension. "
+        "Use the format 'source expression — English meaning'; do not add a heading or summarize the full text."
+    ),
+    "ja": (
+        "日本語だけで簡潔な言語サポートを作成してください。理解に重要な原文表現を2〜3個選び、"
+        "「原文表現 — 日本語の意味」の形式で示してください。見出しや全文要約は不要です。"
+    ),
+    "ko": (
+        "한국어로만 간단한 언어 도움 영역을 작성하세요. 이해에 중요한 원문 표현 2~3개를 골라 "
+        "'원문 표현 — 한국어 뜻' 형식으로 쓰고, 제목이나 전체 요약은 추가하지 마세요."
+    ),
+    "fr": (
+        "Créez uniquement en français une courte aide linguistique portant sur 2 ou 3 expressions essentielles du texte source. "
+        "Utilisez le format « expression source — sens en français », sans titre ni résumé global."
+    ),
+}
+
+SUPPORT_FALLBACK_NOTES = {
+    "zh": "未能可靠生成第二语言提示，请重新复制一次。",
+    "en": "The secondary-language note could not be generated reliably. Please copy the text again.",
+    "ja": "第二言語のメモを正しく生成できませんでした。もう一度コピーしてください。",
+    "ko": "보조 언어 메모를 올바르게 생성하지 못했습니다. 다시 복사해 주세요.",
+    "fr": "La note dans la langue secondaire n’a pas pu être générée correctement. Veuillez recopier le texte.",
+}
+
+
+def support_section_span(
+    text: str,
+    mode_kind: str,
+    target_language: str,
+) -> tuple[int, str] | None:
+    labels = PARAGRAPH_SUPPORT_LABELS if mode_kind == "paragraph" else ARTICLE_SUPPORT_LABELS
+    label = labels[target_language]
+    if mode_kind == "paragraph":
+        match = re.search(
+            rf"(?mi)^[ \t]*(?:#{{1,4}}[ \t]*)?{re.escape(label)}[ \t]*[：:][ \t]*(.*)$",
+            text,
+        )
+        if not match:
+            return None
+        return match.start(), text[match.start(1) :].strip()
+    match = re.search(
+        rf"(?mi)^[ \t]*#{{1,4}}[ \t]*{re.escape(label)}[ \t]*$",
+        text,
+    )
+    if not match:
+        return None
+    return match.start(), text[match.end() :].strip()
+
+
+def replace_support_section(
+    text: str,
+    mode_kind: str,
+    target_language: str,
+    support_text: str,
+) -> str:
+    existing = support_section_span(text, mode_kind, target_language)
+    prefix = text[: existing[0]].rstrip() if existing else text.rstrip()
+    label = (
+        PARAGRAPH_SUPPORT_LABELS[target_language]
+        if mode_kind == "paragraph"
+        else ARTICLE_SUPPORT_LABELS[target_language]
+    )
+    rendered = (
+        f"{label}：{support_text.strip()}"
+        if mode_kind == "paragraph"
+        else f"## {label}\n{support_text.strip()}"
+    )
+    return f"{prefix}\n\n{rendered}".strip()
+
+
+def support_section_explanations(text: str) -> str:
+    """Validate definitions while ignoring quoted source expressions before a dash."""
+    items = [item.strip(" \t-•") for item in text.splitlines() if item.strip(" \t-•")]
+    explanations: list[str] = []
+    for item in items:
+        parts = re.split(r"\s+[—–-]\s+", item, maxsplit=1)
+        explanations.append(parts[1].strip() if len(parts) == 2 else item)
+    return " ".join(explanations).strip()
+
 
 def is_quick_translation_mode(mode: str) -> bool:
     return quick_mode_languages(mode) is not None
@@ -987,7 +1089,73 @@ class DeepSeekClient:
 
         temperature = 0.3 if mode == "article_difficulty" else (0.2 if is_quick_translation_mode(mode) or mode in ("full", "article_translation") else (0.35 if mode == "article_overview" or article_overview_profile else 0.6))
         content = request_content(prompt, user_content, max_tokens, temperature)
-        if not quick_profile or quick_support_language_matches(content, quick_profile[2]):
+        support_profile = paragraph_profile or article_overview_profile
+        if support_profile:
+            mode_kind = "paragraph" if paragraph_profile else "article_overview"
+            _source_language, target_language, support_language = support_profile
+            existing_section = support_section_span(content, mode_kind, target_language)
+            existing_explanations = (
+                support_section_explanations(existing_section[1])
+                if existing_section
+                else ""
+            )
+            if support_language_text_matches(existing_explanations, support_language):
+                return TranslationResult(mode=mode, text=format_result_text(mode, content))
+
+            logging.warning(
+                "support_section_language_mismatch mode=%s expected=%s stage=initial",
+                mode,
+                support_language,
+            )
+            repair_input = (
+                f"Source text:\n{text[:input_limit]}\n\n"
+                f"Existing overview:\n{content}"
+            )
+            repaired_section_raw = request_content(
+                SUPPORT_SECTION_PROMPTS[support_language],
+                repair_input,
+                120,
+                0.1,
+            )
+            repaired_section = repaired_section_raw.strip()
+            repaired_explanations = support_section_explanations(repaired_section)
+            if support_language_text_matches(repaired_explanations, support_language):
+                repaired_content = replace_support_section(
+                    content,
+                    mode_kind,
+                    target_language,
+                    repaired_section,
+                )
+                logging.info(
+                    "support_section_repaired mode=%s language=%s",
+                    mode,
+                    support_language,
+                )
+                return TranslationResult(
+                    mode=mode,
+                    text=format_result_text(mode, repaired_content),
+                )
+
+            logging.warning(
+                "support_section_language_mismatch mode=%s expected=%s stage=repair",
+                mode,
+                support_language,
+            )
+            fallback_content = replace_support_section(
+                content,
+                mode_kind,
+                target_language,
+                SUPPORT_FALLBACK_NOTES[support_language],
+            )
+            return TranslationResult(
+                mode=mode,
+                text=format_result_text(mode, fallback_content),
+                cacheable=False,
+            )
+
+        if not quick_profile:
+            return TranslationResult(mode=mode, text=format_result_text(mode, content))
+        if quick_support_language_matches(content, quick_profile[2]):
             return TranslationResult(mode=mode, text=format_result_text(mode, content))
 
         logging.warning(
@@ -1028,15 +1196,8 @@ class DeepSeekClient:
             quick_profile[2],
         )
 
-        fallback_notes = {
-            "zh": "未能可靠生成第二语言提示，请重新复制一次。",
-            "en": "The secondary-language note could not be generated reliably. Please copy the text again.",
-            "ja": "第二言語のメモを正しく生成できませんでした。もう一度コピーしてください。",
-            "ko": "보조 언어 메모를 올바르게 생성하지 못했습니다. 다시 복사해 주세요.",
-            "fr": "La note dans la langue secondaire n’a pas pu être générée correctement. Veuillez recopier le texte.",
-        }
         note_label = "表达提示" if quick_profile[1] == "en" else "要点"
-        repaired_content = f"{first_line}\n{note_label}：{fallback_notes[quick_profile[2]]}"
+        repaired_content = f"{first_line}\n{note_label}：{SUPPORT_FALLBACK_NOTES[quick_profile[2]]}"
         return TranslationResult(
             mode=mode,
             text=format_result_text(mode, repaired_content),
