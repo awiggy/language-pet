@@ -2996,3 +2996,75 @@ v3.1 最终范围：
 3. Secondary 切换 한국어：同一区应改为韩文。
 4. 复制 >300 字符日文打开文章模式：概览底部应有相同职责的 Secondary 辅助区。
 5. 查看完整翻译：正文只用 Primary，底部显示手动切换 Primary 的提示。
+
+## 2026-07-12 语言设置旧结果保护与多语言文章翻译 / 难点开放
+
+用户复测现象：
+
+- 先用 Primary 中文、Secondary English 生成日文段落结果。
+- 随后把 Primary 切换为 한국어，气泡标题跟随 Interface 变成韩文，但正文仍是原来的中文 + 英文辅助。
+- 切换 Secondary 后旧正文也没有变化。
+- 用户询问是否需要增加手动切换按钮；若必要性低，希望直接进入下一环节长文。
+
+日志结论：
+
+- 原结果模式为 `paragraph_ja_zh_aux_en`。
+- 切换 Primary 到 `ko` 后只记录了语言设置变化，没有重新复制，因此没有新翻译请求。
+- 双击继续使用保存在 `current_target_language=zh / current_support_language=en` 中的旧 profile，并命中旧 `paragraph_ja_zh_aux_en` 缓存。
+- 标题变韩文只是 Interface Follow 的即时效果，不代表正文已经按新 Primary 生成。
+
+产品决策：
+
+- 不增加常驻语言切换按钮。
+- Primary / Secondary 菜单变化不自动调用 API，避免用户连续调整设置时产生意外费用。
+- 旧结果保持原语言，不伪装成新语言结果。
+- 用户需要新语言结果时重新复制原文；Interface-only 切换仍可立即改变静态界面。
+
+旧结果保护实现：
+
+- 新增 `current_profile_stale`。
+- 修改 Primary / Secondary 且当前仍有文本或文章时，将当前 profile 标记为过期。
+- 双击桌宠、解释按钮、完整翻译按钮或旧文章入口遇到过期 profile 时：
+  - 不调用 API。
+  - 不读取旧缓存。
+  - 显示五语言本地提示，要求重新复制原文。
+- 新的剪贴板内容完成 source / target / support 路由后清除过期标记。
+- 单独修改 Interface 不标记结果过期。
+
+进入多语言文章下一阶段：
+
+- 所有语言文章面板开放四页：概览、原文、翻译、难点。
+- 完整翻译：
+  - 新模式 `article_translation_{source}_{target}`。
+  - 每个内容段只翻译为 Primary，不加入 Secondary。
+  - 分段缓存键包含动态翻译 mode，避免不同目标语言误用。
+  - 保留已完成段落和失败后继续机制。
+- 难点分析：
+  - 新模式 `article_difficulty_{source}_{primary}_aux_{secondary}`。
+  - 所有解释使用 Secondary，包含关键表达、关键句和逻辑线索。
+  - 不重复生成概览或完整翻译。
+- DeepSeek 新增动态完整翻译 Prompt 与动态难点 Prompt。
+- 文章翻译、难点的初始说明、加载、进度、完成、失败、继续 / 重试按钮补齐五语言 UI。
+- 完整翻译页继续显示 Primary-only 提示；不增加 Secondary 切换按钮。
+- 文章概览的不可缓存降级结果修正为真正不写入文章缓存。
+
+验证：
+
+- 旧 profile 标记后双击不会启动翻译，只显示“重新复制”提示。
+- 日文长文、Primary 한국어、Secondary English 路由为：
+  - `article_overview_ja_ko_aux_en`。
+  - `article_translation_ja_ko`。
+  - `article_difficulty_ja_ko_aux_en`。
+- 韩文 Follow 界面文章面板显示四个韩文页签。
+- 文章分段翻译的每个 chunk 都使用动态 Primary mode，完整结果按同一 mode 缓存。
+- 难点请求使用动态 Secondary mode。
+- Mock API 确认完整翻译 Prompt 明确“只输出韩文译文、不加入第二语言”，难点 Prompt 明确“所有解释使用英文”。
+- 五套 UI 与 Article UI 资源键一致，Python 语法与 diff 检查通过。
+
+真机验收顺序：
+
+1. 生成一个段落结果后切换 Primary，双击旧内容应只提示重新复制。
+2. 重新复制后应按新 Primary / Secondary 生成。
+3. 使用 >300 字符中日韩或 >180 词拉丁语言打开文章面板，确认四页齐全。
+4. 点击完整翻译，确认全文只使用 Primary。
+5. 点击难点，确认解释使用 Secondary。

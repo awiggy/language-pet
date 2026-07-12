@@ -214,6 +214,45 @@ def build_multilingual_article_overview_prompt(
         f"## {support_note}\n只用{support_name}补充1到2条帮助理解的术语或语气提示。"
     )
 
+
+def build_multilingual_full_translation_prompt(
+    source_language: str,
+    target_language: str,
+) -> str:
+    source_name = LANGUAGE_NAMES_ZH[source_language]
+    target_name = LANGUAGE_NAMES_ZH[target_language]
+    return (
+        f"你是准确、自然的{source_name}转{target_name}翻译助手。"
+        f"只输出完整{target_name}译文，不总结、不删减，不加入第二语言提示。"
+        "保留原文段落、专有名词、数字、否定关系和逻辑关系；不要添加标题或说明。"
+    )
+
+
+def build_multilingual_article_difficulty_prompt(
+    source_language: str,
+    primary_language: str,
+    support_language: str,
+) -> str:
+    source_name = LANGUAGE_NAMES_ZH[source_language]
+    primary_name = LANGUAGE_NAMES_ZH[primary_language]
+    support_name = LANGUAGE_NAMES_ZH[support_language]
+    headings = {
+        "zh": ("关键表达", "关键句", "逻辑线索"),
+        "en": ("Key expressions", "Key sentences", "Logic cues"),
+        "ja": ("重要表現", "重要文", "論理の手がかり"),
+        "ko": ("핵심 표현", "핵심 문장", "논리 단서"),
+        "fr": ("Expressions clés", "Phrases clés", "Repères logiques"),
+    }[support_language]
+    expressions, sentences, logic = headings
+    return (
+        f"你是分析{source_name}文章难点的语言助手。用户的主要阅读语言是{primary_name}，"
+        f"但本页所有解释必须使用{support_name}。不要重新生成全文翻译或文章概览。"
+        "使用 Markdown，严格返回三个二级标题：\n"
+        f"## {expressions}\n列出4到6个重要原文表达，并用{support_name}解释。\n\n"
+        f"## {sentences}\n挑1到2句关键原文，并用{support_name}说明结构或含义。\n\n"
+        f"## {logic}\n用{support_name}说明3到5个转折、因果、递进或总结线索。"
+    )
+
 EXPLAIN_PROMPT = (
     "你是简洁的英语老师。"
     "请用中文解释这段英文，并按顺序返回："
@@ -560,6 +599,16 @@ def multilingual_mode_profile(mode: str, prefix: str) -> tuple[str, str, str] | 
     if not match or match.group(1) == match.group(2):
         return None
     return match.group(1), match.group(2), match.group(3)
+
+
+def multilingual_pair_profile(mode: str, prefix: str) -> tuple[str, str] | None:
+    match = re.fullmatch(
+        rf"{re.escape(prefix)}_(zh|en|ja|ko|fr)_(zh|en|ja|ko|fr)",
+        mode,
+    )
+    if not match or match.group(1) == match.group(2):
+        return None
+    return match.group(1), match.group(2)
 
 
 def strip_result_label(text: str) -> str:
@@ -1028,21 +1077,30 @@ class DeepSeekClient:
         quick_profile = quick_mode_profile(mode)
         paragraph_profile = multilingual_mode_profile(mode, "paragraph")
         article_overview_profile = multilingual_mode_profile(mode, "article_overview")
+        full_profile = multilingual_pair_profile(mode, "full")
+        article_translation_profile = multilingual_pair_profile(mode, "article_translation")
+        article_difficulty_profile = multilingual_mode_profile(mode, "article_difficulty")
         if prompt is None and quick_profile:
             prompt = build_multilingual_quick_prompt(*quick_profile)
         elif prompt is None and paragraph_profile:
             prompt = build_multilingual_paragraph_prompt(*paragraph_profile)
         elif prompt is None and article_overview_profile:
             prompt = build_multilingual_article_overview_prompt(*article_overview_profile)
+        elif prompt is None and (full_profile or article_translation_profile):
+            prompt = build_multilingual_full_translation_prompt(
+                *(full_profile or article_translation_profile)
+            )
+        elif prompt is None and article_difficulty_profile:
+            prompt = build_multilingual_article_difficulty_prompt(*article_difficulty_profile)
         if prompt is None:
             prompt = QUICK_PROMPT
-        if mode in ("article_overview", "article_difficulty") or article_overview_profile:
+        if mode in ("article_overview", "article_difficulty") or article_overview_profile or article_difficulty_profile:
             input_limit = ARTICLE_INPUT_MAX_CHARS + 2000
-        elif mode == "article_translation":
+        elif mode == "article_translation" or article_translation_profile:
             input_limit = 2400
         else:
             input_limit = 2000
-        if mode in ("article_overview", "article_difficulty") or article_overview_profile:
+        if mode in ("article_overview", "article_difficulty") or article_overview_profile or article_difficulty_profile:
             user_content = prepare_article_overview_text(text)[:input_limit]
         else:
             user_content = text[:input_limit]
@@ -1059,9 +1117,17 @@ class DeepSeekClient:
             mode,
             500
             if article_overview_profile
-            else (340 if paragraph_profile else (220 if quick_profile else 90)),
+            else (
+                1200
+                if article_translation_profile
+                else (
+                    1000
+                    if article_difficulty_profile
+                    else (700 if full_profile else (340 if paragraph_profile else (220 if quick_profile else 90)))
+                )
+            ),
         )
-        timeout_seconds = 25 if mode in ("article_overview", "article_translation", "article_difficulty") or article_overview_profile else 12
+        timeout_seconds = 25 if mode in ("article_overview", "article_translation", "article_difficulty") or article_overview_profile or article_translation_profile or article_difficulty_profile else 12
 
         def request_content(
             system_prompt: str,
@@ -1087,7 +1153,7 @@ class DeepSeekClient:
                 body = json.loads(response.read())
                 return body["choices"][0]["message"]["content"]
 
-        temperature = 0.3 if mode == "article_difficulty" else (0.2 if is_quick_translation_mode(mode) or mode in ("full", "article_translation") else (0.35 if mode == "article_overview" or article_overview_profile else 0.6))
+        temperature = 0.3 if mode == "article_difficulty" or article_difficulty_profile else (0.2 if is_quick_translation_mode(mode) or mode in ("full", "article_translation") or full_profile or article_translation_profile else (0.35 if mode == "article_overview" or article_overview_profile else 0.6))
         content = request_content(prompt, user_content, max_tokens, temperature)
         support_profile = paragraph_profile or article_overview_profile
         if support_profile:

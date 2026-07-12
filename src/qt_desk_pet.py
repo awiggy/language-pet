@@ -130,6 +130,7 @@ UI_TEXT = {
         "startup": "语言桌宠已启动。复制支持语言会自动识别并速读翻译；英文可双击解释，右键设置或退出。",
         "loading": "已读取剪贴板，正在翻译…",
         "settings_changed": "语言设置已更新。\n主要阅读语言：{primary}\n第二语言：{secondary}\n界面语言：{interface}",
+        "settings_recopy": "主要或第二语言已经变化。当前内容仍保留旧结果，不会自动重新调用。\n请重新复制原文，以按新语言设置生成。",
         "same_language": "主要阅读语言和第二语言不能相同。",
         "quick_over_limit": "这段约 {count} 个{source}{unit}，超过当前多语言速读范围。\n段落和文章模式将在 v3.2-C / D 接入。",
         "clipboard_missing": "当前环境暂时无法读取剪贴板内容。",
@@ -175,6 +176,7 @@ UI_TEXT = {
         "startup": "Language Pet is running. Copy supported text to translate automatically; double-click for English explanations, or right-click for settings and quit.",
         "loading": "Clipboard text received. Translating…",
         "settings_changed": "Language settings updated.\nPrimary: {primary}\nSecondary: {secondary}\nInterface: {interface}",
+        "settings_recopy": "The primary or secondary language changed. The current content keeps its previous result and will not be regenerated automatically.\nCopy the source text again to use the new settings.",
         "same_language": "Primary and secondary languages must be different.",
         "quick_over_limit": "This {source} text contains about {count} {unit}, beyond the current quick-translation limit.\nParagraph and article support will be added in v3.2-C / D.",
         "clipboard_missing": "Clipboard content is not available in the current environment.",
@@ -220,6 +222,7 @@ UI_TEXT = {
         "startup": "Language Petを起動しました。対応言語のテキストをコピーすると自動翻訳します。右クリックで設定または終了できます。",
         "loading": "クリップボードのテキストを受け取りました。翻訳中…",
         "settings_changed": "言語設定を更新しました。\n主な言語：{primary}\n第二言語：{secondary}\n表示言語：{interface}",
+        "settings_recopy": "主な言語または第二言語が変更されました。現在の内容は以前の結果を保持し、自動では再生成しません。\n新しい設定を使うには原文をもう一度コピーしてください。",
         "same_language": "主な読書言語と第二言語は別の言語にしてください。",
         "quick_over_limit": "この{source}テキストは約{count}{unit}あり、現在のクイック翻訳の上限を超えています。\n段落・記事モードはv3.2-C / Dで対応します。",
         "clipboard_missing": "現在の環境ではクリップボードを読み取れません。",
@@ -265,6 +268,7 @@ UI_TEXT = {
         "startup": "Language Pet이 실행 중입니다. 지원 언어를 복사하면 자동 번역합니다. 오른쪽 클릭으로 설정하거나 종료할 수 있습니다.",
         "loading": "클립보드 텍스트를 받았습니다. 번역 중…",
         "settings_changed": "언어 설정을 업데이트했습니다.\n주요 언어: {primary}\n보조 언어: {secondary}\n인터페이스: {interface}",
+        "settings_recopy": "주요 언어 또는 보조 언어가 변경되었습니다. 현재 내용은 이전 결과를 유지하며 자동으로 다시 생성하지 않습니다.\n새 설정을 사용하려면 원문을 다시 복사하세요.",
         "same_language": "주요 읽기 언어와 보조 언어는 달라야 합니다.",
         "quick_over_limit": "이 {source} 텍스트는 약 {count}{unit}이며 현재 빠른 번역 범위를 넘습니다.\n문단 및 글 모드는 v3.2-C / D에서 지원합니다.",
         "clipboard_missing": "현재 환경에서 클립보드 내용을 읽을 수 없습니다.",
@@ -310,6 +314,7 @@ UI_TEXT = {
         "startup": "Language Pet est actif. Copiez un texte pris en charge pour le traduire automatiquement ; cliquez avec le bouton droit pour les réglages ou pour quitter.",
         "loading": "Texte du presse-papiers reçu. Traduction en cours…",
         "settings_changed": "Paramètres de langue mis à jour.\nLangue principale : {primary}\nLangue secondaire : {secondary}\nInterface : {interface}",
+        "settings_recopy": "La langue principale ou secondaire a changé. Le contenu actuel conserve son ancien résultat et ne sera pas régénéré automatiquement.\nRecopiez le texte source pour utiliser les nouveaux réglages.",
         "same_language": "Les langues principale et secondaire doivent être différentes.",
         "quick_over_limit": "Ce texte {source} contient environ {count} {unit}, au-delà de la limite de traduction rapide.\nLes modes paragraphe et article seront ajoutés dans v3.2-C / D.",
         "clipboard_missing": "Le presse-papiers n’est pas accessible dans cet environnement.",
@@ -343,6 +348,13 @@ ARTICLE_UI = {
         "meta_chars": "约 {count} 个{source}字符 · {paragraphs} 个内容段",
         "overview_only": "本轮先开放概览与原文；完整翻译和难点将在后续验收后接入。",
         "full_primary_hint": "完整翻译只使用主要语言；需要其他语言时，请右键切换主要语言后重新生成。",
+        "translation_idle": "完整翻译尚未开始。\n\n文章已整理为 {total} 个内容段；点击后逐段翻译。",
+        "translation_start": "开始完整翻译（{total} 段）", "translation_loading": "正在准备逐段翻译… 0/{total}",
+        "translation_progress": "正在逐段翻译… {completed}/{total}", "translation_done": "翻译完成 · {total} 个内容段",
+        "translation_paused": "翻译在第 {next}/{total} 个内容段暂停。\n\n{message}\n\n已完成内容仍保留。{partial}", "translation_continue": "继续翻译",
+        "difficulty_idle": "文章难点尚未分析。\n\n点击后将使用第二语言解释关键表达、关键句和逻辑线索。",
+        "difficulty_start": "分析文章难点", "difficulty_loading": "正在使用第二语言分析关键表达、关键句和逻辑线索…",
+        "difficulty_error": "难点分析失败。\n\n{message}\n\n原文和其他结果仍然保留。", "difficulty_retry": "重新分析难点",
     },
     "en": {
         "window": "Language Pet · Article Mode", "title": "Article Mode", "close": "Close",
@@ -354,6 +366,13 @@ ARTICLE_UI = {
         "meta_chars": "About {count} {source} characters · {paragraphs} sections",
         "overview_only": "This test round includes Overview and Original only. Full translation and difficulties come after acceptance.",
         "full_primary_hint": "Full translation uses the primary language only. Right-click to change it, then regenerate.",
+        "translation_idle": "Full translation has not started.\n\nThe article contains {total} sections; click to translate them in order.",
+        "translation_start": "Start full translation ({total} sections)", "translation_loading": "Preparing translation… 0/{total}",
+        "translation_progress": "Translating section by section… {completed}/{total}", "translation_done": "Translation complete · {total} sections",
+        "translation_paused": "Translation paused at section {next}/{total}.\n\n{message}\n\nCompleted content is preserved.{partial}", "translation_continue": "Continue translation",
+        "difficulty_idle": "Difficulty analysis has not started.\n\nIt will use the secondary language for key expressions, sentences, and logic cues.",
+        "difficulty_start": "Analyze difficulties", "difficulty_loading": "Analyzing expressions, sentences, and logic cues in the secondary language…",
+        "difficulty_error": "Difficulty analysis failed.\n\n{message}\n\nThe original and other results remain available.", "difficulty_retry": "Analyze again",
     },
     "ja": {
         "window": "Language Pet・記事モード", "title": "記事モード", "close": "閉じる",
@@ -365,6 +384,13 @@ ARTICLE_UI = {
         "meta_chars": "約{count}文字（{source}）・{paragraphs}段落",
         "overview_only": "今回のテストは概要と原文のみです。全文翻訳と難点は確認後に追加します。",
         "full_primary_hint": "全文翻訳は主な言語のみを使用します。別の言語が必要な場合は右クリックで変更して再生成してください。",
+        "translation_idle": "全文翻訳はまだ開始されていません。\n\n記事は{total}段落に整理されています。クリックすると順番に翻訳します。",
+        "translation_start": "全文翻訳を開始（{total}段落）", "translation_loading": "翻訳を準備しています… 0/{total}",
+        "translation_progress": "段落ごとに翻訳中… {completed}/{total}", "translation_done": "翻訳完了・{total}段落",
+        "translation_paused": "{next}/{total}段落で翻訳を停止しました。\n\n{message}\n\n完了済みの内容は保持されています。{partial}", "translation_continue": "翻訳を続ける",
+        "difficulty_idle": "難点分析はまだ開始されていません。\n\n第二言語で重要表現・重要文・論理の手がかりを説明します。",
+        "difficulty_start": "難点を分析", "difficulty_loading": "第二言語で重要表現・重要文・論理を分析しています…",
+        "difficulty_error": "難点分析に失敗しました。\n\n{message}\n\n原文と他の結果は保持されています。", "difficulty_retry": "難点を再分析",
     },
     "ko": {
         "window": "Language Pet · 글 모드", "title": "글 모드", "close": "닫기",
@@ -376,6 +402,13 @@ ARTICLE_UI = {
         "meta_chars": "약 {count}개 {source} 문자 · {paragraphs}개 문단",
         "overview_only": "이번 테스트는 개요와 원문만 제공합니다. 전체 번역과 난점은 확인 후 추가합니다.",
         "full_primary_hint": "전체 번역은 주요 언어만 사용합니다. 다른 언어가 필요하면 오른쪽 클릭으로 변경한 뒤 다시 생성하세요.",
+        "translation_idle": "전체 번역을 아직 시작하지 않았습니다.\n\n글은 {total}개 문단으로 정리되었습니다. 클릭하면 순서대로 번역합니다.",
+        "translation_start": "전체 번역 시작 ({total}개 문단)", "translation_loading": "번역 준비 중… 0/{total}",
+        "translation_progress": "문단별 번역 중… {completed}/{total}", "translation_done": "번역 완료 · {total}개 문단",
+        "translation_paused": "{next}/{total}번째 문단에서 번역이 중단되었습니다.\n\n{message}\n\n완료된 내용은 유지됩니다.{partial}", "translation_continue": "번역 계속",
+        "difficulty_idle": "난점 분석을 아직 시작하지 않았습니다.\n\n보조 언어로 핵심 표현, 문장과 논리 단서를 설명합니다.",
+        "difficulty_start": "난점 분석", "difficulty_loading": "보조 언어로 핵심 표현, 문장과 논리 단서를 분석 중입니다…",
+        "difficulty_error": "난점 분석에 실패했습니다.\n\n{message}\n\n원문과 다른 결과는 유지됩니다.", "difficulty_retry": "다시 분석",
     },
     "fr": {
         "window": "Language Pet · Mode article", "title": "Mode article", "close": "Fermer",
@@ -387,6 +420,13 @@ ARTICLE_UI = {
         "meta_chars": "Environ {count} caractères en {source} · {paragraphs} sections",
         "overview_only": "Ce test comprend uniquement l’aperçu et l’original. La traduction complète et les difficultés viendront après validation.",
         "full_primary_hint": "La traduction complète utilise uniquement la langue principale. Changez-la par clic droit, puis régénérez.",
+        "translation_idle": "La traduction complète n’a pas commencé.\n\nL’article comporte {total} sections ; cliquez pour les traduire dans l’ordre.",
+        "translation_start": "Commencer la traduction ({total} sections)", "translation_loading": "Préparation de la traduction… 0/{total}",
+        "translation_progress": "Traduction section par section… {completed}/{total}", "translation_done": "Traduction terminée · {total} sections",
+        "translation_paused": "Traduction interrompue à la section {next}/{total}.\n\n{message}\n\nLe contenu terminé est conservé.{partial}", "translation_continue": "Continuer la traduction",
+        "difficulty_idle": "L’analyse des difficultés n’a pas commencé.\n\nLa langue secondaire expliquera les expressions, phrases et repères logiques clés.",
+        "difficulty_start": "Analyser les difficultés", "difficulty_loading": "Analyse des expressions, phrases et repères logiques dans la langue secondaire…",
+        "difficulty_error": "Échec de l’analyse.\n\n{message}\n\nLe texte original et les autres résultats restent disponibles.", "difficulty_retry": "Analyser à nouveau",
     },
 }
 
@@ -1173,12 +1213,18 @@ class ArticlePanel(QWidget):
         translation_layout.setContentsMargins(0, 0, 0, 0)
         translation_layout.setSpacing(8)
         self.translation_text = self._page(
-            "完整翻译尚未开始。\n\n"
-            f"这篇文章已整理为 {self.article_paragraph_count} 个内容段。"
-            "点击下方按钮后会逐段翻译；概览和难点不会同时请求。"
+            article_text(
+                interface_language,
+                "translation_idle",
+                total=self.article_paragraph_count,
+            )
         )
         self.translation_button = QPushButton(
-            f"开始完整翻译（{self.article_paragraph_count} 段）"
+            article_text(
+                interface_language,
+                "translation_start",
+                total=self.article_paragraph_count,
+            )
         )
         self.translation_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.translation_button.clicked.connect(self.translation_requested.emit)
@@ -1197,11 +1243,11 @@ class ArticlePanel(QWidget):
         difficulty_layout.setContentsMargins(0, 0, 0, 0)
         difficulty_layout.setSpacing(8)
         self.difficulty_text = self._page(
-            "文章难点尚未分析。\n\n"
-            "点击下方按钮后，会提取关键短语、关键句和逻辑线索；"
-            "不会重复生成概览或完整翻译。"
+            article_text(interface_language, "difficulty_idle")
         )
-        self.difficulty_button = QPushButton("分析文章难点")
+        self.difficulty_button = QPushButton(
+            article_text(interface_language, "difficulty_start")
+        )
         self.difficulty_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.difficulty_button.clicked.connect(self.difficulty_requested.emit)
         difficulty_layout.addWidget(self.difficulty_text, 1)
@@ -1348,21 +1394,20 @@ class ArticlePanel(QWidget):
     def set_translation_loading(self, total: int) -> None:
         self.tabs.setCurrentIndex(2)
         self.translation_text.setPlainText(
-            f"正在准备逐段翻译… 0/{total}\n\n"
-            "已完成的内容段会保留在运行内存中；如果中途失败，可以从未完成处继续。"
+            article_text(self.interface_language, "translation_loading", total=total)
         )
         self.translation_button.hide()
 
     def set_translation_progress(self, completed: int, total: int, text: str) -> None:
         self.translation_text.setPlainText(
-            f"正在逐段翻译… {completed}/{total}\n\n{text}"
+            f"{article_text(self.interface_language, 'translation_progress', completed=completed, total=total)}\n\n{text}"
         )
         self.translation_text.moveCursor(QTextCursor.MoveOperation.Start)
         self.translation_button.hide()
 
     def set_translation_result(self, text: str, total: int) -> None:
         self.translation_text.setPlainText(
-            f"翻译完成 · {total} 个内容段\n\n{text}"
+            f"{article_text(self.interface_language, 'translation_done', total=total)}\n\n{text}"
         )
         self.translation_text.moveCursor(QTextCursor.MoveOperation.Start)
         self.translation_button.hide()
@@ -1376,18 +1421,25 @@ class ArticlePanel(QWidget):
     ) -> None:
         translated = f"\n\n{partial_text}" if partial_text else ""
         self.translation_text.setPlainText(
-            f"翻译在第 {completed + 1}/{total} 个内容段暂停。\n\n"
-            f"{message}\n\n已完成的内容不会丢失。{translated}"
+            article_text(
+                self.interface_language,
+                "translation_paused",
+                next=completed + 1,
+                total=total,
+                message=message,
+                partial=translated,
+            )
         )
         self.translation_text.moveCursor(QTextCursor.MoveOperation.Start)
-        self.translation_button.setText("继续翻译")
+        self.translation_button.setText(
+            article_text(self.interface_language, "translation_continue")
+        )
         self.translation_button.show()
 
     def set_difficulty_loading(self) -> None:
         self.tabs.setCurrentIndex(3)
         self.difficulty_text.setPlainText(
-            "正在分析文章难点…\n\n"
-            "这次只请求关键短语、关键句和逻辑线索。"
+            article_text(self.interface_language, "difficulty_loading")
         )
         self.difficulty_button.hide()
 
@@ -1398,9 +1450,15 @@ class ArticlePanel(QWidget):
 
     def set_difficulty_error(self, message: str) -> None:
         self.difficulty_text.setPlainText(
-            f"难点分析失败。\n\n{message}\n\n原文和其他结果仍然保留，你可以稍后重新分析。"
+            article_text(
+                self.interface_language,
+                "difficulty_error",
+                message=message,
+            )
         )
-        self.difficulty_button.setText("重新分析难点")
+        self.difficulty_button.setText(
+            article_text(self.interface_language, "difficulty_retry")
+        )
         self.difficulty_button.show()
 
     def closeEvent(self, event) -> None:
@@ -1440,6 +1498,9 @@ class QtDeskPet(QObject):
         self.current_article_target_language = ""
         self.current_article_support_language = ""
         self.current_article_overview_mode = "article_overview"
+        self.current_article_translation_mode = "article_translation"
+        self.current_article_difficulty_mode = "article_difficulty"
+        self.current_profile_stale = False
         self.last_trigger_at = 0.0
         self.active_operations: set[tuple[str, str]] = set()
         self.result_cache: dict[tuple[str, str], TranslationResult] = {}
@@ -1561,6 +1622,8 @@ class QtDeskPet(QObject):
                 if previous_primary != language
                 else ("en" if language != "en" else "zh")
             )
+        if self.current_text or self.current_article_text:
+            self.current_profile_stale = True
         self._refresh_language_settings()
 
     def _set_secondary_language(self, language: str) -> None:
@@ -1577,6 +1640,8 @@ class QtDeskPet(QObject):
         if language == self.secondary_language:
             return
         self.secondary_language = language
+        if self.current_text or self.current_article_text:
+            self.current_profile_stale = True
         self._refresh_language_settings()
 
     def _set_interface_language_mode(self, mode: str) -> None:
@@ -1653,6 +1718,7 @@ class QtDeskPet(QObject):
         )
         self.current_target_language = target_language
         self.current_support_language = support_language
+        self.current_profile_stale = False
 
         unit_count = count_source_units(candidate, source_language)
         quick_limit = AUTO_QUICK_MAX_WORDS if source_language in ("en", "fr") else AUTO_QUICK_MAX_MULTILINGUAL_UNITS
@@ -1687,6 +1753,12 @@ class QtDeskPet(QObject):
             self.current_article_support_language = support_language
             self.current_article_overview_mode = (
                 f"article_overview_{source_language}_{target_language}_aux_{support_language}"
+            )
+            self.current_article_translation_mode = (
+                f"article_translation_{source_language}_{target_language}"
+            )
+            self.current_article_difficulty_mode = (
+                f"article_difficulty_{source_language}_{target_language}_aux_{support_language}"
             )
             self.pet.set_state("loading" if self.active_operations else "idle")
             self._show_bubble(
@@ -1822,7 +1894,14 @@ class QtDeskPet(QObject):
     def _perform_article_overview(self, source_text: str, mode: str) -> None:
         try:
             result = self.client.translate(source_text, mode)
-            self.result_cache[(mode, source_text)] = result
+            if result.cacheable:
+                self.result_cache[(mode, source_text)] = result
+            else:
+                logging.warning(
+                    "qt_result_not_cached mode=%s chars=%s",
+                    mode,
+                    len(source_text),
+                )
             self.article_bridge.succeeded.emit(source_text, mode, result.text)
         except Exception as exc:
             logging.exception("qt_translation_failed mode=article_overview")
@@ -1864,6 +1943,7 @@ class QtDeskPet(QObject):
             return
 
         source_text = self.current_article_text
+        mode = self.current_article_translation_mode
         paragraphs = split_article_paragraphs(source_text)
         if not paragraphs:
             self.article_panel.set_translation_error(
@@ -1874,7 +1954,7 @@ class QtDeskPet(QObject):
             )
             return
 
-        cached_result = self.result_cache.get(("article_translation", source_text))
+        cached_result = self.result_cache.get((mode, source_text))
         if cached_result is not None:
             logging.info("qt_cache_hit mode=article_translation chars=%s", len(source_text))
             self._show_cached_success()
@@ -1882,7 +1962,7 @@ class QtDeskPet(QObject):
             return
 
         self.article_panel.set_translation_loading(len(paragraphs))
-        if not self._begin_operation("article_translation", source_text):
+        if not self._begin_operation(mode, source_text):
             return
         logging.info(
             "qt_article_translation_requested chars=%s paragraphs=%s",
@@ -1891,7 +1971,7 @@ class QtDeskPet(QObject):
         )
         threading.Thread(
             target=self._perform_article_translation,
-            args=(source_text, paragraphs),
+            args=(source_text, paragraphs, mode),
             daemon=True,
         ).start()
 
@@ -1899,6 +1979,7 @@ class QtDeskPet(QObject):
         self,
         source_text: str,
         paragraphs: list[str],
+        mode: str,
     ) -> None:
         translated_paragraphs: list[str] = []
         total = len(paragraphs)
@@ -1912,7 +1993,7 @@ class QtDeskPet(QObject):
                 )
                 return
             try:
-                cache_key = ("article_translation_chunk", paragraph)
+                cache_key = (f"{mode}_chunk", paragraph)
                 cached_chunk = self.result_cache.get(cache_key)
                 if cached_chunk is not None:
                     result = cached_chunk
@@ -1921,7 +2002,7 @@ class QtDeskPet(QObject):
                         len(paragraph),
                     )
                 else:
-                    result = self.client.translate(paragraph, "article_translation")
+                    result = self.client.translate(paragraph, mode)
                     self.result_cache[cache_key] = result
                 translated_paragraphs.append(result.text)
                 partial_text = "\n\n".join(translated_paragraphs)
@@ -1947,8 +2028,8 @@ class QtDeskPet(QObject):
                 return
 
         completed_text = "\n\n".join(translated_paragraphs)
-        self.result_cache[("article_translation", source_text)] = TranslationResult(
-            "article_translation",
+        self.result_cache[(mode, source_text)] = TranslationResult(
+            mode,
             completed_text,
         )
         self.article_translation_bridge.succeeded.emit(source_text, completed_text)
@@ -1967,7 +2048,7 @@ class QtDeskPet(QObject):
         self.article_panel.set_translation_progress(completed, total, partial_text)
 
     def _article_translation_succeeded(self, source_text: str, result_text: str) -> None:
-        self._finish_operation("article_translation", source_text, "success")
+        self._finish_operation(self.current_article_translation_mode, source_text, "success")
         if source_text != self.current_article_text or self.article_panel is None:
             logging.info("qt_article_translation_stale_result_ignored chars=%s", len(source_text))
             return
@@ -1983,7 +2064,7 @@ class QtDeskPet(QObject):
         completed: int,
         total: int,
     ) -> None:
-        self._finish_operation("article_translation", source_text, "error")
+        self._finish_operation(self.current_article_translation_mode, source_text, "error")
         if source_text != self.current_article_text or self.article_panel is None:
             logging.info("qt_article_translation_stale_error_ignored chars=%s", len(source_text))
             return
@@ -2003,7 +2084,8 @@ class QtDeskPet(QObject):
             return
 
         source_text = self.current_article_text
-        cached_result = self.result_cache.get(("article_difficulty", source_text))
+        mode = self.current_article_difficulty_mode
+        cached_result = self.result_cache.get((mode, source_text))
         if cached_result is not None:
             logging.info("qt_cache_hit mode=article_difficulty chars=%s", len(source_text))
             self._show_cached_success()
@@ -2011,7 +2093,7 @@ class QtDeskPet(QObject):
             return
 
         self.article_panel.set_difficulty_loading()
-        if not self._begin_operation("article_difficulty", source_text):
+        if not self._begin_operation(mode, source_text):
             return
         logging.info(
             "qt_article_difficulty_requested chars=%s words=%s",
@@ -2020,14 +2102,14 @@ class QtDeskPet(QObject):
         )
         threading.Thread(
             target=self._perform_article_difficulty,
-            args=(source_text,),
+            args=(source_text, mode),
             daemon=True,
         ).start()
 
-    def _perform_article_difficulty(self, source_text: str) -> None:
+    def _perform_article_difficulty(self, source_text: str, mode: str) -> None:
         try:
-            result = self.client.translate(source_text, "article_difficulty")
-            self.result_cache[("article_difficulty", source_text)] = result
+            result = self.client.translate(source_text, mode)
+            self.result_cache[(mode, source_text)] = result
             self.article_difficulty_bridge.succeeded.emit(source_text, result.text)
         except Exception as exc:
             logging.exception("qt_translation_failed mode=article_difficulty")
@@ -2037,7 +2119,7 @@ class QtDeskPet(QObject):
             )
 
     def _article_difficulty_succeeded(self, source_text: str, result_text: str) -> None:
-        self._finish_operation("article_difficulty", source_text, "success")
+        self._finish_operation(self.current_article_difficulty_mode, source_text, "success")
         if source_text != self.current_article_text or self.article_panel is None:
             logging.info("qt_article_difficulty_stale_result_ignored chars=%s", len(source_text))
             return
@@ -2045,7 +2127,7 @@ class QtDeskPet(QObject):
         logging.info("qt_article_difficulty_success chars=%s", len(result_text))
 
     def _article_difficulty_failed(self, source_text: str, message: str) -> None:
-        self._finish_operation("article_difficulty", source_text, "error")
+        self._finish_operation(self.current_article_difficulty_mode, source_text, "error")
         if source_text != self.current_article_text or self.article_panel is None:
             logging.info("qt_article_difficulty_stale_error_ignored chars=%s", len(source_text))
             return
@@ -2118,7 +2200,20 @@ class QtDeskPet(QObject):
         }
         return templates[self.interface_language].format(count=count, source=source, unit=unit)
 
+    def _block_stale_profile(self) -> bool:
+        if not self.current_profile_stale or not (self.current_text or self.current_article_text):
+            return False
+        self._show_bubble(
+            TranslationResult(
+                "system",
+                ui_text(self.interface_language, "settings_recopy"),
+            )
+        )
+        return True
+
     def _show_demo(self) -> None:
+        if self._block_stale_profile():
+            return
         if self.current_article_text:
             self._open_article_panel()
             return
@@ -2168,6 +2263,8 @@ class QtDeskPet(QObject):
         self.bubble_timer.start(duration_ms)
 
     def _request_explain(self) -> None:
+        if self._block_stale_profile():
+            return
         if not self.current_text:
             self._show_bubble(
                 TranslationResult(
@@ -2207,6 +2304,8 @@ class QtDeskPet(QObject):
         self._start_translation(self.current_text, mode)
 
     def _request_full_translation(self) -> None:
+        if self._block_stale_profile():
+            return
         if not self.current_text:
             self._show_bubble(
                 TranslationResult(
@@ -2232,6 +2331,8 @@ class QtDeskPet(QObject):
         self._start_translation(self.current_text, "full")
 
     def _open_article_panel(self) -> None:
+        if self._block_stale_profile():
+            return
         self.pet.note_activity("article_open")
         if not self.current_article_text:
             self._show_bubble(TranslationResult("system", "还没有可以打开的长文章。先复制一篇较长的英文。"))
@@ -2245,10 +2346,7 @@ class QtDeskPet(QObject):
             self.article_panel.activateWindow()
             return
 
-        overview_only = (
-            self.current_article_source_language,
-            self.current_article_target_language,
-        ) != ("en", "zh")
+        overview_only = False
         self.article_panel = ArticlePanel(
             source_text,
             word_count,
@@ -2259,9 +2357,8 @@ class QtDeskPet(QObject):
         )
         self.article_panel.closed.connect(self._article_panel_closed)
         self.article_panel.overview_requested.connect(self._start_article_overview)
-        if not overview_only:
-            self.article_panel.translation_requested.connect(self._start_article_translation)
-            self.article_panel.difficulty_requested.connect(self._start_article_difficulty)
+        self.article_panel.translation_requested.connect(self._start_article_translation)
+        self.article_panel.difficulty_requested.connect(self._start_article_difficulty)
         screen = self.app.primaryScreen().availableGeometry()
         x = max(screen.left() + 24, screen.right() - self.article_panel.width() - 24)
         y = screen.top() + 48
@@ -2292,6 +2389,8 @@ class QtDeskPet(QObject):
         self.current_article_target_language = ""
         self.current_article_support_language = ""
         self.current_article_overview_mode = "article_overview"
+        self.current_article_translation_mode = "article_translation"
+        self.current_article_difficulty_mode = "article_difficulty"
         self.pet.set_state("loading" if self.active_operations else "idle")
         logging.info("qt_article_panel_closed")
 
