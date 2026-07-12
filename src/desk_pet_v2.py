@@ -562,12 +562,13 @@ def multilingual_mode_profile(mode: str, prefix: str) -> tuple[str, str, str] | 
     return match.group(1), match.group(2), match.group(3)
 
 
-def quick_support_language_matches(text: str, support_language: str) -> bool:
-    """Reject clear script mismatches in the helper line without a language API call."""
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    if len(lines) < 2:
-        return False
-    note = re.sub(r"^[^:：\n]{1,32}[:：]\s*", "", lines[1], count=1).strip()
+def strip_result_label(text: str) -> str:
+    return re.sub(r"^[^:：\n]{1,32}[:：]\s*", "", text, count=1).strip()
+
+
+def support_language_text_matches(note: str, support_language: str) -> bool:
+    """Reject clear script mismatches while allowing short quoted source phrases."""
+    note = strip_result_label(note)
     if not note:
         return False
     hangul = len(re.findall(r"[\uac00-\ud7af]", note))
@@ -575,15 +576,45 @@ def quick_support_language_matches(text: str, support_language: str) -> bool:
     han = len(re.findall(r"[\u3400-\u4dbf\u4e00-\u9fff]", note))
     latin = len(re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿŒœÆæ]", note))
     if support_language == "ko":
-        return hangul >= 2
+        return hangul >= 2 and kana <= max(8, hangul // 2)
     if support_language == "ja":
-        return kana >= 1
+        return kana >= 1 and hangul <= max(8, kana // 2)
     if support_language == "zh":
-        return han >= 2 and hangul == 0 and kana == 0
+        return han >= 2 and hangul + kana <= max(8, han // 2)
     if support_language in ("en", "fr"):
         cjk = hangul + kana + han
         return latin >= 3 and cjk <= max(4, latin // 4)
     return True
+
+
+def quick_support_language_matches(text: str, support_language: str) -> bool:
+    """Validate the actual helper content rather than its localized label."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return len(lines) >= 2 and support_language_text_matches(lines[1], support_language)
+
+
+SUPPORT_NOTE_PROMPTS = {
+    "zh": (
+        "你只负责生成一条简短的语言提示。只输出一句简体中文，不要标题，不要翻译全文。"
+        "指出一个最影响理解的语气、词义或表达选择；可引用少量原文词组。"
+    ),
+    "en": (
+        "Generate exactly one concise language note in English. Do not add a heading or translate the full text. "
+        "Point out one important nuance, tone, or wording choice; a short source phrase may be quoted."
+    ),
+    "ja": (
+        "日本語で簡潔な言語メモを一文だけ出力してください。見出しや全文翻訳は不要です。"
+        "理解に重要な語感・語句・表現を一つだけ説明し、必要なら原文を短く引用してください。"
+    ),
+    "ko": (
+        "한국어로 짧은 언어 메모 한 문장만 출력하세요. 제목이나 전체 번역은 쓰지 마세요. "
+        "이해에 중요한 뉘앙스, 어휘 또는 표현 하나만 설명하고 필요하면 원문을 짧게 인용하세요."
+    ),
+    "fr": (
+        "Répondez par une seule note linguistique concise en français, sans titre ni traduction complète. "
+        "Expliquez une nuance, un ton ou un choix de formulation important ; vous pouvez citer brièvement le texte source."
+    ),
+}
 
 
 def is_quick_translation_mode(mode: str) -> bool:
@@ -929,26 +960,22 @@ class DeepSeekClient:
             else (340 if paragraph_profile else (220 if quick_profile else 90)),
         )
         timeout_seconds = 25 if mode in ("article_overview", "article_translation", "article_difficulty") or article_overview_profile else 12
-        attempts = 2 if quick_profile and quick_profile[1] != quick_profile[2] else 1
-        content = ""
-        for attempt in range(attempts):
-            attempt_prompt = prompt
-            if attempt and quick_profile:
-                support_name = LANGUAGE_NAMES_ZH[quick_profile[2]]
-                target_name = LANGUAGE_NAMES_ZH[quick_profile[1]]
-                attempt_prompt += (
-                    f"上一次回答违反了格式：第二行误用了{target_name}。"
-                    f"这次第二行必须只用{support_name}；不要翻译成{target_name}，不要省略第二行。"
-                )
+
+        def request_content(
+            system_prompt: str,
+            request_text: str,
+            token_limit: int,
+            temperature: float,
+        ) -> str:
             payload = json.dumps(
                 {
                     "model": self.model,
                     "messages": [
-                        {"role": "system", "content": attempt_prompt},
-                        {"role": "user", "content": user_content},
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": request_text},
                     ],
-                    "max_tokens": max_tokens,
-                    "temperature": 0.3 if mode == "article_difficulty" else (0.2 if is_quick_translation_mode(mode) or mode in ("full", "article_translation") else (0.35 if mode == "article_overview" or article_overview_profile else 0.6)),
+                    "max_tokens": token_limit,
+                    "temperature": temperature,
                 }
             ).encode()
             request = urllib.request.Request(API_URL, data=payload)
@@ -956,15 +983,50 @@ class DeepSeekClient:
             request.add_header("Authorization", f"Bearer {self.api_key}")
             with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
                 body = json.loads(response.read())
-                content = body["choices"][0]["message"]["content"]
-            if not quick_profile or quick_support_language_matches(content, quick_profile[2]):
-                return TranslationResult(mode=mode, text=format_result_text(mode, content))
-            logging.warning(
-                "quick_support_language_mismatch mode=%s expected=%s attempt=%s",
+                return body["choices"][0]["message"]["content"]
+
+        temperature = 0.3 if mode == "article_difficulty" else (0.2 if is_quick_translation_mode(mode) or mode in ("full", "article_translation") else (0.35 if mode == "article_overview" or article_overview_profile else 0.6))
+        content = request_content(prompt, user_content, max_tokens, temperature)
+        if not quick_profile or quick_support_language_matches(content, quick_profile[2]):
+            return TranslationResult(mode=mode, text=format_result_text(mode, content))
+
+        logging.warning(
+            "quick_support_language_mismatch mode=%s expected=%s stage=initial",
+            mode,
+            quick_profile[2],
+        )
+        first_line = next((line.strip() for line in content.splitlines() if line.strip()), "")
+        translated_text = strip_result_label(first_line)
+        repair_input = (
+            f"Source text:\n{text[:input_limit]}\n\n"
+            f"Existing translation:\n{translated_text}"
+        )
+        repaired_note_raw = request_content(
+            SUPPORT_NOTE_PROMPTS[quick_profile[2]],
+            repair_input,
+            80,
+            0.1,
+        )
+        repaired_note_line = next(
+            (line.strip() for line in repaired_note_raw.splitlines() if line.strip()),
+            "",
+        )
+        repaired_note = strip_result_label(repaired_note_line)
+        if support_language_text_matches(repaired_note, quick_profile[2]):
+            note_label = "表达提示" if quick_profile[1] == "en" else "要点"
+            repaired_content = f"{first_line}\n{note_label}：{repaired_note}"
+            logging.info(
+                "quick_support_note_repaired mode=%s language=%s",
                 mode,
                 quick_profile[2],
-                attempt + 1,
             )
+            return TranslationResult(mode=mode, text=format_result_text(mode, repaired_content))
+
+        logging.warning(
+            "quick_support_language_mismatch mode=%s expected=%s stage=repair",
+            mode,
+            quick_profile[2],
+        )
 
         fallback_notes = {
             "zh": "未能可靠生成第二语言提示，请重新复制一次。",
@@ -973,8 +1035,7 @@ class DeepSeekClient:
             "ko": "보조 언어 메모를 올바르게 생성하지 못했습니다. 다시 복사해 주세요.",
             "fr": "La note dans la langue secondaire n’a pas pu être générée correctement. Veuillez recopier le texte.",
         }
-        first_line = next((line.strip() for line in content.splitlines() if line.strip()), "")
-        note_label = "表达提示" if quick_profile and quick_profile[1] == "en" else "要点"
+        note_label = "表达提示" if quick_profile[1] == "en" else "要点"
         repaired_content = f"{first_line}\n{note_label}：{fallback_notes[quick_profile[2]]}"
         return TranslationResult(
             mode=mode,
