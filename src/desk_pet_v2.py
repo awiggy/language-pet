@@ -147,7 +147,8 @@ def build_multilingual_quick_prompt(
     if support != target_language:
         output_rule += (
             f"第二行除必要的原文词组外，只能使用{support_name}，"
-            f"不得改用{target_name}；这是必须遵守的双语输出格式。"
+            f"不得改用{target_name}；引用原文词组时必须放在引号内；"
+            "这是必须遵守的双语输出格式。"
         )
     return (
         f"你是简洁、准确的{source_name}转{target_name}助手。"
@@ -644,32 +645,50 @@ def support_language_text_matches(note: str, support_language: str) -> bool:
     return True
 
 
+def support_note_explanation(note: str) -> str:
+    """Ignore short quoted source phrases when validating a quick helper note."""
+    explanation = strip_result_label(note)
+    quote_patterns = (
+        r'“[^”\n]{1,80}”',
+        r'"[^"\n]{1,80}"',
+        r"'[^'\n]{1,80}'",
+        r'「[^」\n]{1,80}」',
+        r'『[^』\n]{1,80}』',
+    )
+    for pattern in quote_patterns:
+        explanation = re.sub(pattern, " ", explanation)
+    return re.sub(r"\s+", " ", explanation).strip()
+
+
 def quick_support_language_matches(text: str, support_language: str) -> bool:
     """Validate the actual helper content rather than its localized label."""
     lines = [line.strip() for line in text.splitlines() if line.strip()]
-    return len(lines) >= 2 and support_language_text_matches(lines[1], support_language)
+    return len(lines) >= 2 and support_language_text_matches(
+        support_note_explanation(lines[1]),
+        support_language,
+    )
 
 
 SUPPORT_NOTE_PROMPTS = {
     "zh": (
         "你只负责生成一条简短的语言提示。只输出一句简体中文，不要标题，不要翻译全文。"
-        "指出一个最影响理解的语气、词义或表达选择；可引用少量原文词组。"
+        "指出一个最影响理解的语气、词义或表达选择；如需引用原文词组，必须放在引号内。"
     ),
     "en": (
         "Generate exactly one concise language note in English. Do not add a heading or translate the full text. "
-        "Point out one important nuance, tone, or wording choice; a short source phrase may be quoted."
+        "Point out one important nuance, tone, or wording choice; put any quoted source phrase inside quotation marks."
     ),
     "ja": (
         "日本語で簡潔な言語メモを一文だけ出力してください。見出しや全文翻訳は不要です。"
-        "理解に重要な語感・語句・表現を一つだけ説明し、必要なら原文を短く引用してください。"
+        "理解に重要な語感・語句・表現を一つだけ説明し、原文を引用する場合は必ず引用符で囲んでください。"
     ),
     "ko": (
         "한국어로 짧은 언어 메모 한 문장만 출력하세요. 제목이나 전체 번역은 쓰지 마세요. "
-        "이해에 중요한 뉘앙스, 어휘 또는 표현 하나만 설명하고 필요하면 원문을 짧게 인용하세요."
+        "이해에 중요한 뉘앙스, 어휘 또는 표현 하나만 설명하고 원문을 인용할 때는 반드시 따옴표로 묶으세요."
     ),
     "fr": (
         "Répondez par une seule note linguistique concise en français, sans titre ni traduction complète. "
-        "Expliquez une nuance, un ton ou un choix de formulation important ; vous pouvez citer brièvement le texte source."
+        "Expliquez une nuance, un ton ou un choix de formulation important ; placez toute citation du texte source entre guillemets."
     ),
 }
 
@@ -1239,10 +1258,10 @@ class DeepSeekClient:
             quick_profile[2],
         )
         first_line = next((line.strip() for line in content.splitlines() if line.strip()), "")
-        translated_text = strip_result_label(first_line)
         repair_input = (
             f"Source text:\n{text[:input_limit]}\n\n"
-            f"Existing translation:\n{translated_text}"
+            "Return only the requested language note. Do not imitate or "
+            "continue the language used by the main translation."
         )
         repaired_note_raw = request_content(
             SUPPORT_NOTE_PROMPTS[quick_profile[2]],
@@ -1255,7 +1274,10 @@ class DeepSeekClient:
             "",
         )
         repaired_note = strip_result_label(repaired_note_line)
-        if support_language_text_matches(repaired_note, quick_profile[2]):
+        if support_language_text_matches(
+            support_note_explanation(repaired_note),
+            quick_profile[2],
+        ):
             note_label = "表达提示" if quick_profile[1] == "en" else "要点"
             repaired_content = f"{first_line}\n{note_label}：{repaired_note}"
             logging.info(
