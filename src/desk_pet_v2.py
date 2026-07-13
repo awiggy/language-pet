@@ -246,11 +246,15 @@ def build_multilingual_article_difficulty_prompt(
     expressions, sentences, logic = headings
     return (
         f"你是分析{source_name}文章难点的语言助手。用户的主要阅读语言是{primary_name}，"
-        f"但本页所有解释必须使用{support_name}。不要重新生成全文翻译或文章概览。"
+        f"辅助语言是{support_name}。本页采用{primary_name} + {support_name}双语解释，"
+        f"每个条目先用{primary_name}讲清意思，再用{support_name}给一句简短对照。"
+        f"{support_name}部分只做对照，不要逐句重复{primary_name}解释。"
+        "不要重新生成全文翻译或文章概览。"
+        f"每个条目使用固定格式：原文 — {primary_name}：解释；{support_name}：简短对照。"
         "使用 Markdown，严格返回三个二级标题：\n"
-        f"## {expressions}\n列出4到6个重要原文表达，并用{support_name}解释。\n\n"
-        f"## {sentences}\n挑1到2句关键原文，并用{support_name}说明结构或含义。\n\n"
-        f"## {logic}\n用{support_name}说明3到5个转折、因果、递进或总结线索。"
+        f"## {expressions}\n列出3到4个真正影响理解的原文表达，逐条双语解释。\n\n"
+        f"## {sentences}\n挑1句关键原文，用双语说明结构或含义。\n\n"
+        f"## {logic}\n挑2到3个转折、因果、递进或总结线索，逐条双语解释。"
     )
 
 EXPLAIN_PROMPT = (

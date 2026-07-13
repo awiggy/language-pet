@@ -352,8 +352,8 @@ ARTICLE_UI = {
         "translation_start": "开始完整翻译（{total} 段）", "translation_loading": "正在准备逐段翻译… 0/{total}",
         "translation_progress": "正在逐段翻译… {completed}/{total}", "translation_done": "翻译完成 · {total} 个内容段",
         "translation_paused": "翻译在第 {next}/{total} 个内容段暂停。\n\n{message}\n\n已完成内容仍保留。{partial}", "translation_continue": "继续翻译",
-        "difficulty_idle": "文章难点尚未分析。\n\n点击后将使用第二语言解释关键表达、关键句和逻辑线索。",
-        "difficulty_start": "分析文章难点", "difficulty_loading": "正在使用第二语言分析关键表达、关键句和逻辑线索…",
+        "difficulty_idle": "文章难点尚未分析。\n\n点击后将用主要语言讲清难点，再用第二语言给简短对照。",
+        "difficulty_start": "分析文章难点", "difficulty_loading": "正在生成主要语言 + 第二语言的双语难点分析…",
         "difficulty_error": "难点分析失败。\n\n{message}\n\n原文和其他结果仍然保留。", "difficulty_retry": "重新分析难点",
     },
     "en": {
@@ -370,8 +370,8 @@ ARTICLE_UI = {
         "translation_start": "Start full translation ({total} sections)", "translation_loading": "Preparing translation… 0/{total}",
         "translation_progress": "Translating section by section… {completed}/{total}", "translation_done": "Translation complete · {total} sections",
         "translation_paused": "Translation paused at section {next}/{total}.\n\n{message}\n\nCompleted content is preserved.{partial}", "translation_continue": "Continue translation",
-        "difficulty_idle": "Difficulty analysis has not started.\n\nIt will use the secondary language for key expressions, sentences, and logic cues.",
-        "difficulty_start": "Analyze difficulties", "difficulty_loading": "Analyzing expressions, sentences, and logic cues in the secondary language…",
+        "difficulty_idle": "Difficulty analysis has not started.\n\nThe primary language will explain each difficulty, followed by a brief secondary-language comparison.",
+        "difficulty_start": "Analyze difficulties", "difficulty_loading": "Generating bilingual difficulty analysis in the primary and secondary languages…",
         "difficulty_error": "Difficulty analysis failed.\n\n{message}\n\nThe original and other results remain available.", "difficulty_retry": "Analyze again",
     },
     "ja": {
@@ -388,8 +388,8 @@ ARTICLE_UI = {
         "translation_start": "全文翻訳を開始（{total}段落）", "translation_loading": "翻訳を準備しています… 0/{total}",
         "translation_progress": "段落ごとに翻訳中… {completed}/{total}", "translation_done": "翻訳完了・{total}段落",
         "translation_paused": "{next}/{total}段落で翻訳を停止しました。\n\n{message}\n\n完了済みの内容は保持されています。{partial}", "translation_continue": "翻訳を続ける",
-        "difficulty_idle": "難点分析はまだ開始されていません。\n\n第二言語で重要表現・重要文・論理の手がかりを説明します。",
-        "difficulty_start": "難点を分析", "difficulty_loading": "第二言語で重要表現・重要文・論理を分析しています…",
+        "difficulty_idle": "難点分析はまだ開始されていません。\n\n主要言語で難点を説明し、第二言語で短い対訳を添えます。",
+        "difficulty_start": "難点を分析", "difficulty_loading": "主要言語と第二言語で難点を分析しています…",
         "difficulty_error": "難点分析に失敗しました。\n\n{message}\n\n原文と他の結果は保持されています。", "difficulty_retry": "難点を再分析",
     },
     "ko": {
@@ -406,8 +406,8 @@ ARTICLE_UI = {
         "translation_start": "전체 번역 시작 ({total}개 문단)", "translation_loading": "번역 준비 중… 0/{total}",
         "translation_progress": "문단별 번역 중… {completed}/{total}", "translation_done": "번역 완료 · {total}개 문단",
         "translation_paused": "{next}/{total}번째 문단에서 번역이 중단되었습니다.\n\n{message}\n\n완료된 내용은 유지됩니다.{partial}", "translation_continue": "번역 계속",
-        "difficulty_idle": "난점 분석을 아직 시작하지 않았습니다.\n\n보조 언어로 핵심 표현, 문장과 논리 단서를 설명합니다.",
-        "difficulty_start": "난점 분석", "difficulty_loading": "보조 언어로 핵심 표현, 문장과 논리 단서를 분석 중입니다…",
+        "difficulty_idle": "난점 분석을 아직 시작하지 않았습니다.\n\n주요 언어로 난점을 설명하고 보조 언어로 짧은 대조 설명을 덧붙입니다.",
+        "difficulty_start": "난점 분석", "difficulty_loading": "주요 언어와 보조 언어로 이중 언어 난점 분석을 생성 중입니다…",
         "difficulty_error": "난점 분석에 실패했습니다.\n\n{message}\n\n원문과 다른 결과는 유지됩니다.", "difficulty_retry": "다시 분석",
     },
     "fr": {
@@ -424,8 +424,8 @@ ARTICLE_UI = {
         "translation_start": "Commencer la traduction ({total} sections)", "translation_loading": "Préparation de la traduction… 0/{total}",
         "translation_progress": "Traduction section par section… {completed}/{total}", "translation_done": "Traduction terminée · {total} sections",
         "translation_paused": "Traduction interrompue à la section {next}/{total}.\n\n{message}\n\nLe contenu terminé est conservé.{partial}", "translation_continue": "Continuer la traduction",
-        "difficulty_idle": "L’analyse des difficultés n’a pas commencé.\n\nLa langue secondaire expliquera les expressions, phrases et repères logiques clés.",
-        "difficulty_start": "Analyser les difficultés", "difficulty_loading": "Analyse des expressions, phrases et repères logiques dans la langue secondaire…",
+        "difficulty_idle": "L’analyse des difficultés n’a pas commencé.\n\nLa langue principale expliquera chaque difficulté, avec une brève comparaison dans la langue secondaire.",
+        "difficulty_start": "Analyser les difficultés", "difficulty_loading": "Génération d’une analyse bilingue dans les langues principale et secondaire…",
         "difficulty_error": "Échec de l’analyse.\n\n{message}\n\nLe texte original et les autres résultats restent disponibles.", "difficulty_retry": "Analyser à nouveau",
     },
 }
@@ -1530,6 +1530,7 @@ class QtDeskPet(QObject):
         self.bubble_timer = QTimer(self)
         self.bubble_timer.setSingleShot(True)
         self.bubble_timer.timeout.connect(self._dismiss_bubble)
+        self.app.applicationStateChanged.connect(self._handle_application_state_changed)
 
         self.pet = PetWidget()
         self.pet.set_language_settings(
@@ -1565,6 +1566,14 @@ class QtDeskPet(QObject):
             ),
         )
         logging.info("qt_desk_pet_start pid=%s", os.getpid())
+
+    def _handle_application_state_changed(self, state: Qt.ApplicationState) -> None:
+        """Keep article windows ordinary when the user switches to another app."""
+        if state == Qt.ApplicationState.ApplicationActive:
+            return
+        if self.article_panel is not None and self.article_panel.isVisible():
+            self.article_panel.lower_()
+            logging.info("qt_article_panel_lowered state=%s", state.name)
 
     def _persist_language_settings(self) -> None:
         self.settings.setValue("primary_language", self.primary_language)
