@@ -1572,7 +1572,7 @@ class QtDeskPet(QObject):
         if state == Qt.ApplicationState.ApplicationActive:
             return
         if self.article_panel is not None and self.article_panel.isVisible():
-            self.article_panel.lower_()
+            self.article_panel.lower()
             logging.info("qt_article_panel_lowered state=%s", state.name)
 
     def _persist_language_settings(self) -> None:

@@ -633,7 +633,11 @@ def support_language_text_matches(note: str, support_language: str) -> bool:
     if support_language == "ja":
         return kana >= 1 and hangul <= max(8, kana // 2)
     if support_language == "zh":
-        return han >= 2 and hangul + kana <= max(8, han // 2)
+        # Chinese and Japanese share Han characters, so a generous CJK ratio
+        # can incorrectly accept a Japanese explanation as Chinese. Source
+        # expressions before a dash are removed by support_section_explanations;
+        # the remaining definition may contain at most a tiny quoted fragment.
+        return han >= 2 and hangul <= 1 and kana <= 3
     if support_language in ("en", "fr"):
         cjk = hangul + kana + han
         return latin >= 3 and cjk <= max(4, latin // 4)
