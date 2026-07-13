@@ -1183,7 +1183,8 @@ class DeepSeekClient:
             )
             repair_input = (
                 f"Source text:\n{text[:input_limit]}\n\n"
-                f"Existing overview:\n{content}"
+                "Return only the requested language-support items. "
+                "Do not imitate or continue the language of any earlier overview."
             )
             repaired_section_raw = request_content(
                 SUPPORT_SECTION_PROMPTS[support_language],

@@ -1530,7 +1530,6 @@ class QtDeskPet(QObject):
         self.bubble_timer = QTimer(self)
         self.bubble_timer.setSingleShot(True)
         self.bubble_timer.timeout.connect(self._dismiss_bubble)
-        self.app.applicationStateChanged.connect(self._handle_application_state_changed)
 
         self.pet = PetWidget()
         self.pet.set_language_settings(
@@ -1566,14 +1565,6 @@ class QtDeskPet(QObject):
             ),
         )
         logging.info("qt_desk_pet_start pid=%s", os.getpid())
-
-    def _handle_application_state_changed(self, state: Qt.ApplicationState) -> None:
-        """Keep article windows ordinary when the user switches to another app."""
-        if state == Qt.ApplicationState.ApplicationActive:
-            return
-        if self.article_panel is not None and self.article_panel.isVisible():
-            self.article_panel.lower()
-            logging.info("qt_article_panel_lowered state=%s", state.name)
 
     def _persist_language_settings(self) -> None:
         self.settings.setValue("primary_language", self.primary_language)
@@ -2351,7 +2342,6 @@ class QtDeskPet(QObject):
         word_count = self.current_article_word_count
         if self.article_panel is not None:
             self.article_panel.show()
-            self.article_panel.raise_()
             self.article_panel.activateWindow()
             return
 
@@ -2373,7 +2363,7 @@ class QtDeskPet(QObject):
         y = screen.top() + 48
         self.article_panel.move(x, y)
         self.article_panel.show()
-        self.article_panel.raise_()
+        self.article_panel.activateWindow()
         self.bubble_timer.stop()
         self._dismiss_bubble()
         logging.info(
