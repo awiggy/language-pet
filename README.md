@@ -16,7 +16,9 @@
 - v3 实际进度：`docs/v3-progress.md`
 - v3.1 状态机：`docs/v3.1-state-spec.md`
 - v3.2 多语言：`docs/v3.2-spec.md`
+- v3.2 逐项真机验收：`docs/v3.2-acceptance-checklist.md`
 - 翻译、多语言与 Chat 路线：`docs/product-direction.md`
+- 作品集交互概念演示：`../portfolio/projects/english-assistant-demo.html`
 
 当前目标不是重做一个很大的聊天助手，而是在已经跑通的桌宠翻译原型上，保留英文分层阅读体验，再逐步增加轻量多语言。
 

@@ -53,7 +53,9 @@
 - `docs/v3-progress.md`：v3 实际迭代记录。
 - `docs/v3.1-state-spec.md`：状态优先级、转换表与分阶段实现。
 - `docs/v3.2-spec.md`：中英双向范围、识别规则与真机验收。
+- `docs/v3.2-acceptance-checklist.md`：V3.2 的 24 项逐步真机验收步骤与原创测试文本。
 - `docs/product-direction.md`：多语言、上下文追问、完整 Chat 与市场方向判断。
+- `../portfolio/projects/english-assistant-demo.html`：速读、段落、文章与状态的可交互概念展示。
 - `src/qt_desk_pet.py`：桌宠、气泡、文章面板与状态显示。
 - `src/desk_pet_v2.py`：API、提示词、分段和结果格式化。
 
