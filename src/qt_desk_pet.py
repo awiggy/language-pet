@@ -59,6 +59,7 @@ try:
         is_quick_translation_mode,
         load_api_key,
         multilingual_mode_profile,
+        multilingual_pair_profile,
         quick_mode_profile,
         quick_mode_languages,
         split_article_paragraphs,
@@ -88,6 +89,7 @@ except ImportError:  # direct launch: python src/qt_desk_pet.py
         is_quick_translation_mode,
         load_api_key,
         multilingual_mode_profile,
+        multilingual_pair_profile,
         quick_mode_profile,
         quick_mode_languages,
         split_article_paragraphs,
@@ -114,7 +116,7 @@ UI_TEXT = {
         "subtitle_english": "英文表达已经生成",
         "subtitle_explain": "按需多看一层",
         "subtitle_paragraph": "先看结构，不全文翻译",
-        "subtitle_full": "全部原文的中文意思",
+        "subtitle_full": "所选原文的完整译文",
         "subtitle_article_offer": "长内容由你决定是否展开",
         "subtitle_system": "当前状态",
         "subtitle_error": "我先暂停这次请求",
@@ -140,7 +142,7 @@ UI_TEXT = {
         "error_generic": "翻译请求失败了，我先回到待机。你可以稍后再试。",
         "no_explain": "还没有可解释的英文。先复制一段英文试试。",
         "quick_only": "当前多语言第一版先提供速读结果。深入解释和改写会在后续小版本补充。",
-        "no_full": "还没有可以翻译的原文。先复制一段英文试试。",
+        "no_full": "还没有可以翻译的原文。先复制一段文字试试。",
         "short_only": "当前多语言第一版只处理短文本，较长内容请先分段复制。",
     },
     "en": {
@@ -918,10 +920,11 @@ class BubbleWidget(QFrame):
         quick_languages = quick_mode_languages(result.mode)
         quick_profile = quick_mode_profile(result.mode)
         paragraph_profile = multilingual_mode_profile(result.mode, "paragraph")
+        full_profile = multilingual_pair_profile(result.mode, "full")
         english_result = bool(quick_languages and quick_languages[1] == "en")
         self.setMaximumWidth(
             560
-            if result.mode == "full"
+            if result.mode == "full" or full_profile
             else (520 if result.mode == "paragraph" or paragraph_profile else (470 if english_result else 370))
         )
 
@@ -965,6 +968,9 @@ class BubbleWidget(QFrame):
         elif paragraph_profile:
             title = ui_text(self.interface_language, "title_paragraph")
             subtitle = ui_text(self.interface_language, "subtitle_paragraph")
+        elif full_profile:
+            title = ui_text(self.interface_language, "title_full")
+            subtitle = ui_text(self.interface_language, "subtitle_full")
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 14, 18, 14)
@@ -981,7 +987,7 @@ class BubbleWidget(QFrame):
         body.setWordWrap(True)
         body.setMinimumWidth(
             420
-            if result.mode == "full"
+            if result.mode == "full" or full_profile
             else (390 if result.mode == "paragraph" or paragraph_profile else (350 if english_result else 270))
         )
         layout.addSpacing(5)
@@ -1008,7 +1014,7 @@ class BubbleWidget(QFrame):
             footer = ui_text(self.interface_language, "footer_new_bilingual")
         elif quick_languages and has_source:
             footer = localized_profile_footer(result.mode, self.interface_language)
-        elif result.mode == "full":
+        elif result.mode == "full" or full_profile:
             footer = ui_text(self.interface_language, "footer_full_primary")
         elif result.mode == "error":
             footer = ui_text(self.interface_language, "footer_error")
@@ -1040,7 +1046,7 @@ class BubbleWidget(QFrame):
             layout.addWidget(explain_button, alignment=Qt.AlignmentFlag.AlignRight)
         elif (
             result.mode == "paragraph"
-            or (paragraph_profile and paragraph_profile[:2] == ("en", "zh"))
+            or paragraph_profile
         ) and has_source:
             full_button = QPushButton(ui_text(self.interface_language, "button_full"))
             full_button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1844,8 +1850,17 @@ class QtDeskPet(QObject):
             self._show_bubble(
                 TranslationResult("system", paragraph_loading[self.interface_language])
             )
-        elif mode == "full":
-            self._show_bubble(TranslationResult("system", "正在翻译完整原文…"))
+        elif mode == "full" or multilingual_pair_profile(mode, "full"):
+            full_loading = {
+                "zh": "正在翻译完整原文…",
+                "en": "Translating the complete source text…",
+                "ja": "原文全体を翻訳しています…",
+                "ko": "전체 원문을 번역하고 있습니다…",
+                "fr": "Traduction complète du texte source…",
+            }
+            self._show_bubble(
+                TranslationResult("system", full_loading[self.interface_language])
+            )
         threading.Thread(target=self._perform_translation, args=(text, mode), daemon=True).start()
 
     def _perform_translation(self, text: str, mode: str) -> None:
@@ -2314,21 +2329,27 @@ class QtDeskPet(QObject):
                 )
             )
             return
-        if (self.current_source_language, self.current_target_language) != ("en", "zh"):
+        if (
+            self.current_source_language not in SUPPORTED_LANGUAGES
+            or self.current_target_language not in SUPPORTED_LANGUAGES
+            or self.current_source_language == self.current_target_language
+        ):
             self._show_bubble(
                 TranslationResult(
                     "system",
-                    ui_text(self.interface_language, "short_only"),
+                    ui_text(self.interface_language, "no_full"),
                 )
             )
             return
+        mode = f"full_{self.current_source_language}_{self.current_target_language}"
         logging.info(
-            "qt_full_translation_requested chars=%s words=%s",
+            "qt_full_translation_requested mode=%s chars=%s words=%s",
+            mode,
             len(self.current_text),
             self.current_word_count,
         )
         self.bubble_timer.stop()
-        self._start_translation(self.current_text, "full")
+        self._start_translation(self.current_text, mode)
 
     def _open_article_panel(self) -> None:
         if self._block_stale_profile():
@@ -2404,7 +2425,7 @@ class QtDeskPet(QObject):
             return 8000
         if result.mode == "paragraph" or multilingual_mode_profile(result.mode, "paragraph"):
             return 18000
-        if result.mode == "full":
+        if result.mode == "full" or multilingual_pair_profile(result.mode, "full"):
             return 25000
         if result.mode == "article_offer":
             return 15000
@@ -2429,6 +2450,8 @@ class QtDeskPet(QObject):
             subtitle = localized_direction_label(result.mode, self.interface_language)
         elif result.mode == "paragraph" or multilingual_mode_profile(result.mode, "paragraph"):
             subtitle = ui_text(self.interface_language, "title_paragraph")
+        elif result.mode == "full" or multilingual_pair_profile(result.mode, "full"):
+            subtitle = ui_text(self.interface_language, "title_full")
         else:
             subtitle = {
                 "paragraph": ui_text(self.interface_language, "title_paragraph"),

@@ -3302,3 +3302,40 @@ v3.1 最终范围：
 
 - F01、F01-R、F02–F08 全部通过。
 - 下一步进入第 25 项：多语言中等段落按需完整翻译，对应 F09–F11。
+
+## 2026-07-14 第 25 项：多语言中等段落按需完整翻译
+
+产品边界：
+
+- 沿用现有“段落解释 → 查看完整翻译”交互，不新增窗口或独立模式入口。
+- 中等段落仍然不会自动全文翻译；只有用户点击按钮才增加一次 API 调用。
+- 完整译文只使用当前 Primary，不生成 Secondary 全文；需要其他语言时由用户切换 Primary 后重新复制。
+
+实现：
+
+- `BubbleWidget` 将“查看完整翻译”按钮从仅 `paragraph_en_zh` 扩展到所有合法多语言 paragraph profile。
+- `_request_full_translation()` 移除英→中的硬编码限制，生成 `full_{source}_{target}` 动态模式，例如：
+  - `full_ja_zh`；
+  - `full_ko_en`；
+  - `full_fr_ja`。
+- 动态 mode 同时成为结果缓存键的一部分，不同目标语言不会串用完整译文。
+- 语言设置变化后的 `current_profile_stale` 检查仍在 API 调用前执行，旧段落不能直接按新标题重新生成。
+- 动态 full profile 使用现有 `build_multilingual_full_translation_prompt()`：只输出 Primary 完整译文，不总结、不删减、不加入 Secondary。
+- 完整翻译的标题、副标题、加载提示、页脚、通知标题和 25 秒显示时长均支持动态 full profile。
+- 中文界面的副标题从“全部原文的中文意思”改为不绑定目标语言的“所选原文的完整译文”；无原文提示也改为通用“文字”。
+
+自动验证：
+
+- 新增 `tests/test_multilingual_full_translation.py`，覆盖：
+  - 日 / 韩 / 法段落均出现完整翻译按钮；
+  - `full_ja_zh` 在五种界面语言中使用完整翻译 UI 与显示时长；
+  - 动态 full 结果按完整 mode 命中缓存，不与其他目标语言串用；
+  - 请求按 source / target 生成动态 mode；
+  - stale profile 阻止完整翻译调用；
+  - 动态 Prompt 明确只输出 Primary 且不加入第二语言。
+- 新增 6 项测试，与既有英 / 法辅助测试合计 11 项，当前全部通过。
+- 韩文验收样例 166 个字符单位、法文样例 95 词，均位于中等段落范围。
+
+验收状态：
+
+- F09、F10、F11 已实现，等待用户真机验收。
