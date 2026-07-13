@@ -118,6 +118,20 @@ LANGUAGE_NAMES_EN = {
     "ko": "Korean",
     "fr": "French",
 }
+SUPPORT_VALIDATION_MARKERS = {
+    "en": "[[AUX_EN]]",
+    "fr": "[[AUX_FR]]",
+}
+
+
+def support_marker_instruction(language: str) -> str:
+    marker = SUPPORT_VALIDATION_MARKERS.get(language)
+    if not marker:
+        return ""
+    return (
+        f"辅助内容必须以内部校验标记 {marker} 开头；标记只写一次，"
+        "紧接在辅助标题之后。"
+    )
 
 
 def build_multilingual_quick_prompt(
@@ -150,6 +164,7 @@ def build_multilingual_quick_prompt(
             f"不得改用{target_name}；引用原文词组时必须放在引号内；"
             "这是必须遵守的双语输出格式。"
         )
+    output_rule += support_marker_instruction(support)
     return (
         f"你是简洁、准确的{source_name}转{target_name}助手。"
         "用户正在快速阅读短文本，不需要背景扩展或语言课程。"
@@ -183,7 +198,8 @@ def build_multilingual_paragraph_prompt(
         f"{overview}：用一到两句话说明段落内容。"
         f"{structure}：用简洁顺序说明内容如何推进。"
         f"{key_sentence}：保留一句最关键的原文，并给一句解释。"
-        f"{support_section}：挑2到3个影响理解的原文表达，只用{support_name}给出简短释义，写在同一段。"
+        f"{support_section}：{support_marker_instruction(support_language)}"
+        f"挑2到3个影响理解的原文表达，只用{support_name}给出简短释义，写在同一段。"
         "不要全文翻译，总长度保持适合一个桌面气泡阅读。"
     )
 
@@ -212,7 +228,8 @@ def build_multilingual_article_overview_prompt(
         f"## {main_idea}\n用2到3句话说明核心内容。\n\n"
         f"## {structure}\n说明文章各部分如何推进。\n\n"
         f"## {key_points}\n列出3到5条最值得注意的信息。\n\n"
-        f"## {support_note}\n只用{support_name}补充1到2条帮助理解的术语或语气提示。"
+        f"## {support_note}\n{support_marker_instruction(support_language)}"
+        f"只用{support_name}补充1到2条帮助理解的术语或语气提示。"
     )
 
 
@@ -620,6 +637,35 @@ def strip_result_label(text: str) -> str:
     return re.sub(r"^[^:：\n]{1,32}[:：]\s*", "", text, count=1).strip()
 
 
+ENGLISH_LANGUAGE_SIGNALS = {
+    "a", "an", "and", "are", "as", "because", "but", "can", "describes",
+    "expresses", "for", "from", "in", "indicates", "is", "it", "means",
+    "not", "of", "or", "refers", "that", "the", "this", "to", "used",
+    "when", "which", "with", "without",
+}
+FRENCH_LANGUAGE_SIGNALS = {
+    "au", "aux", "avec", "car", "ce", "cela", "ces", "cette", "comme",
+    "dans", "de", "des", "désigne", "du", "elle", "en", "est", "et",
+    "exprime", "il", "indique", "la", "le", "les", "mais", "ne", "ou",
+    "par", "pas", "pour", "que", "qui", "sans", "signifie", "sur", "un",
+    "une",
+}
+
+
+def strip_support_validation_markers(text: str) -> str:
+    for marker in SUPPORT_VALIDATION_MARKERS.values():
+        text = text.replace(marker, "")
+    return re.sub(r"[ \t]+\n", "\n", text).strip()
+
+
+def latin_language_scores(text: str) -> tuple[int, int]:
+    words = re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿŒœÆæ]+", text.lower())
+    english_score = sum(word in ENGLISH_LANGUAGE_SIGNALS for word in words)
+    french_score = sum(word in FRENCH_LANGUAGE_SIGNALS for word in words)
+    french_score += 2 * len(re.findall(r"[àâçéèêëîïôùûüÿœæ]", text.lower()))
+    return english_score, french_score
+
+
 def support_language_text_matches(note: str, support_language: str) -> bool:
     """Reject clear script mismatches while allowing short quoted source phrases."""
     note = strip_result_label(note)
@@ -641,13 +687,32 @@ def support_language_text_matches(note: str, support_language: str) -> bool:
         return han >= 2 and hangul <= 1 and kana <= 3
     if support_language in ("en", "fr"):
         cjk = hangul + kana + han
-        return latin >= 3 and cjk <= max(4, latin // 4)
+        if latin < 3 or cjk > max(4, latin // 4):
+            return False
+        english_score, french_score = latin_language_scores(note)
+        if support_language == "en":
+            return english_score >= 1 and english_score > french_score
+        return french_score >= 1 and french_score > english_score
     return True
+
+
+def support_language_payload_matches(
+    raw_text: str,
+    explanation_text: str,
+    support_language: str,
+) -> bool:
+    marker = SUPPORT_VALIDATION_MARKERS.get(support_language)
+    if marker and marker not in raw_text:
+        return False
+    return support_language_text_matches(
+        strip_support_validation_markers(explanation_text),
+        support_language,
+    )
 
 
 def support_note_explanation(note: str) -> str:
     """Ignore short quoted source phrases when validating a quick helper note."""
-    explanation = strip_result_label(note)
+    explanation = strip_support_validation_markers(strip_result_label(note))
     quote_patterns = (
         r'“[^”\n]{1,80}”',
         r'"[^"\n]{1,80}"',
@@ -663,7 +728,8 @@ def support_note_explanation(note: str) -> str:
 def quick_support_language_matches(text: str, support_language: str) -> bool:
     """Validate the actual helper content rather than its localized label."""
     lines = [line.strip() for line in text.splitlines() if line.strip()]
-    return len(lines) >= 2 and support_language_text_matches(
+    return len(lines) >= 2 and support_language_payload_matches(
+        lines[1],
         support_note_explanation(lines[1]),
         support_language,
     )
@@ -675,7 +741,8 @@ SUPPORT_NOTE_PROMPTS = {
         "指出一个最影响理解的语气、词义或表达选择；如需引用原文词组，必须放在引号内。"
     ),
     "en": (
-        "Generate exactly one concise language note in English. Do not add a heading or translate the full text. "
+        "Begin the same line with [[AUX_EN]], then generate exactly one concise language note in English. "
+        "Do not add a heading or translate the full text. "
         "Point out one important nuance, tone, or wording choice; put any quoted source phrase inside quotation marks."
     ),
     "ja": (
@@ -687,7 +754,8 @@ SUPPORT_NOTE_PROMPTS = {
         "이해에 중요한 뉘앙스, 어휘 또는 표현 하나만 설명하고 원문을 인용할 때는 반드시 따옴표로 묶으세요."
     ),
     "fr": (
-        "Répondez par une seule note linguistique concise en français, sans titre ni traduction complète. "
+        "Commencez la même ligne par [[AUX_FR]], puis répondez par une seule note linguistique concise en français, "
+        "sans titre ni traduction complète. "
         "Expliquez une nuance, un ton ou un choix de formulation important ; placez toute citation du texte source entre guillemets."
     ),
 }
@@ -714,7 +782,8 @@ SUPPORT_SECTION_PROMPTS = {
         "每项格式为“原文表达 — 中文释义”，不要标题，不要概括全文。"
     ),
     "en": (
-        "Create a compact language-support section in English only. Explain 2–3 source expressions that most affect comprehension. "
+        "Begin with [[AUX_EN]], then create a compact language-support section in English only. "
+        "Explain 2–3 source expressions that most affect comprehension. "
         "Use the format 'source expression — English meaning'; do not add a heading or summarize the full text."
     ),
     "ja": (
@@ -726,7 +795,8 @@ SUPPORT_SECTION_PROMPTS = {
         "'원문 표현 — 한국어 뜻' 형식으로 쓰고, 제목이나 전체 요약은 추가하지 마세요."
     ),
     "fr": (
-        "Créez uniquement en français une courte aide linguistique portant sur 2 ou 3 expressions essentielles du texte source. "
+        "Commencez par [[AUX_FR]], puis créez uniquement en français une courte aide linguistique "
+        "portant sur 2 ou 3 expressions essentielles du texte source. "
         "Utilisez le format « expression source — sens en français », sans titre ni résumé global."
     ),
 }
@@ -1192,8 +1262,16 @@ class DeepSeekClient:
                 if existing_section
                 else ""
             )
-            if support_language_text_matches(existing_explanations, support_language):
-                return TranslationResult(mode=mode, text=format_result_text(mode, content))
+            if existing_section and support_language_payload_matches(
+                existing_section[1],
+                existing_explanations,
+                support_language,
+            ):
+                visible_content = strip_support_validation_markers(content)
+                return TranslationResult(
+                    mode=mode,
+                    text=format_result_text(mode, visible_content),
+                )
 
             logging.warning(
                 "support_section_language_mismatch mode=%s expected=%s stage=initial",
@@ -1213,13 +1291,21 @@ class DeepSeekClient:
             )
             repaired_section = repaired_section_raw.strip()
             repaired_explanations = support_section_explanations(repaired_section)
-            if support_language_text_matches(repaired_explanations, support_language):
+            if support_language_payload_matches(
+                repaired_section,
+                repaired_explanations,
+                support_language,
+            ):
+                visible_repaired_section = strip_support_validation_markers(
+                    repaired_section
+                )
                 repaired_content = replace_support_section(
                     content,
                     mode_kind,
                     target_language,
-                    repaired_section,
+                    visible_repaired_section,
                 )
+                repaired_content = strip_support_validation_markers(repaired_content)
                 logging.info(
                     "support_section_repaired mode=%s language=%s",
                     mode,
@@ -1250,7 +1336,11 @@ class DeepSeekClient:
         if not quick_profile:
             return TranslationResult(mode=mode, text=format_result_text(mode, content))
         if quick_support_language_matches(content, quick_profile[2]):
-            return TranslationResult(mode=mode, text=format_result_text(mode, content))
+            visible_content = strip_support_validation_markers(content)
+            return TranslationResult(
+                mode=mode,
+                text=format_result_text(mode, visible_content),
+            )
 
         logging.warning(
             "quick_support_language_mismatch mode=%s expected=%s stage=initial",
@@ -1269,17 +1359,24 @@ class DeepSeekClient:
             80,
             0.1,
         )
-        repaired_note_line = next(
-            (line.strip() for line in repaired_note_raw.splitlines() if line.strip()),
-            "",
-        )
+        repaired_note_lines = [
+            line.strip() for line in repaired_note_raw.splitlines() if line.strip()
+        ]
+        repaired_note_line = repaired_note_lines[0] if repaired_note_lines else ""
+        if (
+            repaired_note_line in SUPPORT_VALIDATION_MARKERS.values()
+            and len(repaired_note_lines) > 1
+        ):
+            repaired_note_line = f"{repaired_note_line} {repaired_note_lines[1]}"
         repaired_note = strip_result_label(repaired_note_line)
-        if support_language_text_matches(
+        if support_language_payload_matches(
+            repaired_note,
             support_note_explanation(repaired_note),
             quick_profile[2],
         ):
+            visible_repaired_note = strip_support_validation_markers(repaired_note)
             note_label = "表达提示" if quick_profile[1] == "en" else "要点"
-            repaired_content = f"{first_line}\n{note_label}：{repaired_note}"
+            repaired_content = f"{first_line}\n{note_label}：{visible_repaired_note}"
             logging.info(
                 "quick_support_note_repaired mode=%s language=%s",
                 mode,
