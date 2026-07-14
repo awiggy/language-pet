@@ -1327,6 +1327,7 @@ class DeepSeekClient:
                 target_language,
                 SUPPORT_FALLBACK_NOTES[support_language],
             )
+            fallback_content = strip_support_validation_markers(fallback_content)
             return TranslationResult(
                 mode=mode,
                 text=format_result_text(mode, fallback_content),
@@ -1347,7 +1348,11 @@ class DeepSeekClient:
             mode,
             quick_profile[2],
         )
-        first_line = next((line.strip() for line in content.splitlines() if line.strip()), "")
+        visible_content = strip_support_validation_markers(content)
+        first_line = next(
+            (line.strip() for line in visible_content.splitlines() if line.strip()),
+            "",
+        )
         repair_input = (
             f"Source text:\n{text[:input_limit]}\n\n"
             "Return only the requested language note. Do not imitate or "

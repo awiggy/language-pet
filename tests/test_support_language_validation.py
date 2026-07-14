@@ -167,6 +167,45 @@ class SupportLanguageValidationTests(unittest.TestCase):
         self.assertNotIn("Cela signifie", result.text)
         self.assertNotIn("[[AUX_", result.text)
 
+    def test_failed_section_repair_never_leaks_internal_marker(self) -> None:
+        initial = (
+            "[[AUX_EN]]\n"
+            "概览：这是一段中文概览。\n\n"
+            "结构：先提出问题，再给出建议。\n\n"
+            "关键句：保留关键原文。\n\n"
+            "语言辅助：This note is in the wrong place."
+        )
+        failed_repair = "[[AUX_EN]] 只有中文内容，仍然不是英文辅助。"
+        result, payloads = self.run_translation(
+            "paragraph_ja_zh_aux_en",
+            "読書中の中断を減らす方法について説明します。",
+            [initial, failed_repair],
+        )
+        self.assertEqual(len(payloads), 2)
+        self.assertFalse(result.cacheable)
+        self.assertNotIn("[[AUX_", result.text)
+        self.assertIn(
+            "The secondary-language note could not be generated reliably",
+            result.text,
+        )
+
+    def test_failed_quick_repair_uses_translation_line_without_marker(self) -> None:
+        initial = (
+            "[[AUX_FR]]\n"
+            "翻译：这是中文主体。\n"
+            "要点：This helper is English, not French."
+        )
+        failed_repair = "[[AUX_FR]] This is still English."
+        result, payloads = self.run_translation(
+            "quick_en_zh_aux_fr",
+            "A useful tool protects attention.",
+            [initial, failed_repair],
+        )
+        self.assertEqual(len(payloads), 2)
+        self.assertFalse(result.cacheable)
+        self.assertNotIn("[[AUX_", result.text)
+        self.assertIn("翻译：这是中文主体。", result.text)
+
 
 if __name__ == "__main__":
     unittest.main()
