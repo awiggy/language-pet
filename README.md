@@ -8,19 +8,21 @@
 - `v3.0` 已于 2026-07-10 封档：文章概览、原文、逐段翻译、难点分析和文章面板交互均已完成。
 - `v3.1` 已于 2026-07-11 真机验收并封档：桌宠状态机、休眠与唤醒均已完成，外观仍可独立重画。
 - v3.2-B 多语言短文本已验收并以 `v3.2-b` 封档。
-- 当前为 v3.2-C / D 候选版：五语言设置、段落与文章辅助、Primary-only 文章逐段翻译和 Primary + Secondary 双语难点页均已实现，等待真机验收。
+- `v3.2` 已于 2026-07-14 完成 F01–F12 真机验收并封档：五语言设置、速读、段落按需完整翻译、多语言文章、双语难点、缓存与错误恢复均已完成。
 - v2 完整记录：`docs/releases/v2.0.md`
 - v3.0 完整记录：`docs/releases/v3.0.md`
 - v3.1 完整记录：`docs/releases/v3.1.md`
+- v3.2 完整记录：`docs/releases/v3.2.md`
 - v3 功能边界：`docs/v3-spec.md`
 - v3 实际进度：`docs/v3-progress.md`
 - v3.1 状态机：`docs/v3.1-state-spec.md`
 - v3.2 多语言：`docs/v3.2-spec.md`
 - v3.2 逐项真机验收：`docs/v3.2-acceptance-checklist.md`
+- v3.2 最终收口验收：`docs/v3.2-final-acceptance.md`
 - 翻译、多语言与 Chat 路线：`docs/product-direction.md`
 - 作品集交互概念演示：`../portfolio/projects/english-assistant-demo.html`
 
-当前目标不是重做一个很大的聊天助手，而是在已经跑通的桌宠翻译原型上，保留英文分层阅读体验，再逐步增加轻量多语言。
+当前目标不是重做一个很大的聊天助手。V3.2 已完成多语言分层阅读闭环；下一阶段只验证围绕当前内容的一次性追问是否真的有使用价值。
 
 ## 当前定位
 
