@@ -3425,3 +3425,24 @@ F12 用户真机验收通过，日志证据：
    - 当前内容关闭后清空，不保存历史。
 3. 先用 HTML 概念和本地假数据验证入口、窗口体量与关闭方式，再决定是否接真实 API。
 4. 用真实使用频率决定是否增加自由输入；没有明确价值就不进入 V4 通用 Chat。
+
+## 2026-07-14 作品集模拟展示图收口
+
+用户决定不使用说明书、促销公告等真机测试文本作为作品集主体素材，改用虚构内容绘制产品场景，同时保留旧真机截图作为实现证据。
+
+已完成：
+
+- 以“Tools that know when to disappear”为虚构阅读文章，生成统一的 V3.2 界面模拟图。
+- 已覆盖速读、段落解释、文章概览和双语难点四个核心场景；另保存状态系统场景备用图。
+- 模拟图明确标注为虚构内容与界面模拟，不冒充真实 API 返回或用户数据。
+- 作品集详情页新增“V3.2 场景展示”，旧桌宠状态截图保留在后续“真实桌宠状态”章节。
+
+展示素材位置：
+
+- `work/portfolio/assets/showcase/language-pet-quick.png`
+- `work/portfolio/assets/showcase/language-pet-paragraph.png`
+- `work/portfolio/assets/showcase/language-pet-article-overview.png`
+- `work/portfolio/assets/showcase/language-pet-article-difficulty.png`
+- `work/portfolio/assets/showcase/language-pet-states.png`
+
+下一步恢复为 V3.3 最小规格与 HTML 原型，不再要求用户为 V3.2 补拍说明书类测试截图。
