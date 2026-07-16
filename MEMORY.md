@@ -3451,7 +3451,7 @@ F12 用户真机验收通过，日志证据：
 
 为把当前 V3.2 交付到 Windows 并交给 Windows 端助手复核，已完成：
 
-- 将日志和单实例 PID 从硬编码 `/tmp` 改为读取 `TMPDIR` / `TEMP` / `TMP` 系统临时目录，兼容 macOS 与 Windows。
+- 日志和单实例 PID 在 Windows 读取 `TEMP` / `TMP`，macOS 继续保持原有 `/tmp`，避免 Windows 路径失败且不改变 Mac 日志与单实例行为。
 - 新增 `run_pet_windows.bat`：自动创建 `.venv`、安装 `requirements.txt` 并启动 Qt 桌宠。
 - 新增 `run_demo_windows.bat`：用一条命令验证 API 翻译结果。
 - 新增 `docs/windows-handoff.md`：转移、配置 key、启动、验收和 GitHub 上传前检查说明。
