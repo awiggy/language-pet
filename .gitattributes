@@ -1,0 +1,5 @@
+# The Windows handoff archive contains portable source, not the macOS app bundle.
+EnglishPet.app/ export-ignore
+run_pet.command export-ignore
+.DS_Store export-ignore
+src/.DS_Store export-ignore
