@@ -3446,3 +3446,18 @@ F12 用户真机验收通过，日志证据：
 - `work/portfolio/assets/showcase/language-pet-states.png`
 
 下一步恢复为 V3.3 最小规格与 HTML 原型，不再要求用户为 V3.2 补拍说明书类测试截图。
+
+## 2026-07-16 Windows 转移包完成
+
+为把当前 V3.2 交付到 Windows 并交给 Windows 端助手复核，已完成：
+
+- 将日志和单实例 PID 从硬编码 `/tmp` 改为读取 `TMPDIR` / `TEMP` / `TMP` 系统临时目录，兼容 macOS 与 Windows。
+- 新增 `run_pet_windows.bat`：自动创建 `.venv`、安装 `requirements.txt` 并启动 Qt 桌宠。
+- 新增 `run_demo_windows.bat`：用一条命令验证 API 翻译结果。
+- 新增 `docs/windows-handoff.md`：转移、配置 key、启动、验收和 GitHub 上传前检查说明。
+- 新增 `.gitattributes`，生成 Windows 交付包时排除 macOS `.app` 和 `.command` 文件。
+- 编译检查通过，13 项自动化测试通过。
+
+交付包：`/Users/shuke/Documents/Codex/2026-07-07/n/work/language-pet-v3.2-windows-source.zip`
+
+交付包不含 `.env`、`.venv`、日志、PID 或 macOS 应用包。Windows 端需要先复制 `.env.example` 为 `.env`，填入自己的 `DEEPSEEK_API_KEY`，再双击 `run_pet_windows.bat`。
