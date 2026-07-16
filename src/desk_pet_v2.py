@@ -353,8 +353,9 @@ class TranslationResult:
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 PET_TRANSPARENT_COLOR = "#010101"
 BUBBLE_TRANSPARENT_COLOR = "#010102"
-LOG_PATH = Path("/tmp/english-pet-v2.log")
-PID_PATH = Path("/tmp/english-pet-v2.pid")
+RUNTIME_DIR = Path(os.environ.get("TMPDIR") or os.environ.get("TEMP") or os.environ.get("TMP") or "/tmp")
+LOG_PATH = RUNTIME_DIR / "english-pet-v2.log"
+PID_PATH = RUNTIME_DIR / "english-pet-v2.pid"
 
 logging.basicConfig(
     filename=LOG_PATH,

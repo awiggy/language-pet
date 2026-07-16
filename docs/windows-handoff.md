@@ -1,0 +1,88 @@
+# Windows 转移与上传说明
+
+这份说明对应 Language Pet v3.2。当前交付的是源码包，不是 Windows 安装程序；首次在 Windows 上运行时会自动创建项目虚拟环境并安装依赖。
+
+## 1. 从 Mac 转移
+
+建议把 `language-pet-v3.2-windows-source.zip` 复制到 Windows，再解压到一个普通文件夹，例如：
+
+```text
+C:\Users\你的用户名\Documents\LanguagePet
+```
+
+不要把 Mac 上的 `.venv`、`.env`、`__pycache__` 或日志复制过去。压缩包已经排除了真实 `.env` 和虚拟环境。
+
+## 2. Windows 首次准备
+
+1. 安装 Python 3.11 或更新版本，安装时勾选 **Add Python to PATH**。
+2. 解压源码包。
+3. 在项目根目录复制配置模板：
+
+```powershell
+Copy-Item .env.example .env
+```
+
+4. 用记事本打开 `.env`，只填写自己的 key：
+
+```text
+DEEPSEEK_API_KEY=你的真实key
+```
+
+真实 key 不要放进 GitHub、截图或压缩包之外的公开文件。
+
+## 3. 启动桌宠
+
+双击项目根目录的 `run_pet_windows.bat`。第一次会：
+
+- 创建 `.venv`；
+- 安装 `PySide6` 和 `pyperclip`；
+- 检查 `.env`；
+- 启动 `src\qt_desk_pet.py`。
+
+启动后复制支持的文字即可触发翻译。右键桌宠可以修改 Primary、Secondary 和界面语言，也可以退出。
+
+如果不想双击，也可以在 PowerShell 执行：
+
+```powershell
+\.venv\Scripts\python.exe src\qt_desk_pet.py
+```
+
+## 4. 先做本地演示
+
+如果不想立刻启动常驻桌宠，可以先验证 API：
+
+```powershell
+\.venv\Scripts\python.exe src\demo_cli.py --mode quick --text "Tools should reduce friction, not add another task."
+```
+
+## 5. Windows 验收顺序
+
+1. 启动后能看到紫色待机桌宠和启动提示。
+2. 在记事本中复制一句英文，确认出现翻译气泡。
+3. 重复复制同一句，确认不会产生异常重复请求。
+4. 右键切换 Primary / Secondary，重新复制后确认语言方向改变。
+5. 双击桌宠或使用文章入口，确认文章窗口能打开并切换四个页签。
+6. 断网测试一次，确认进入灰色失败状态而不是崩溃。
+7. 右键退出，再次启动确认没有旧进程阻塞。
+
+日志和单实例 PID 会写入 Windows 系统临时目录，不会写入项目目录，也不会进入 Git。
+
+## 6. 上传 GitHub 前检查
+
+在 Windows 项目根目录执行：
+
+```powershell
+git status
+git add .
+git diff --cached --check
+```
+
+确认暂存区里没有：
+
+- `.env`；
+- API key；
+- `.venv`；
+- 日志、PID 文件；
+- 包含真实 key 的截图。
+
+然后再提交并推送。这个版本推荐标记为 `v3.2`，Windows 适配只是交付方式变化，不改变功能版本。
