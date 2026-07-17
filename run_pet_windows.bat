@@ -25,14 +25,20 @@ echo Checking dependencies...
 ".venv\Scripts\python.exe" -m pip install -r requirements.txt
 if errorlevel 1 goto :failed
 
-if not exist ".env" (
+if not exist ".env" if not defined DEEPSEEK_API_KEY (
   echo No .env file found. Copy .env.example to .env and add DEEPSEEK_API_KEY first.
   pause
   exit /b 1
 )
 
-echo Starting Language Pet. Keep this window open while it runs.
-".venv\Scripts\python.exe" src\qt_desk_pet.py
+if not exist ".venv\Scripts\pythonw.exe" (
+  echo The virtual environment is incomplete: pythonw.exe was not found.
+  goto :failed
+)
+
+:: Start the GUI independently so the setup console can close.
+echo Starting Language Pet...
+start "" ".venv\Scripts\pythonw.exe" src\qt_desk_pet.py
 if errorlevel 1 goto :failed
 exit /b 0
 

@@ -20,7 +20,6 @@
 - v3.2 逐项真机验收：`docs/v3.2-acceptance-checklist.md`
 - v3.2 最终收口验收：`docs/v3.2-final-acceptance.md`
 - 翻译、多语言与 Chat 路线：`docs/product-direction.md`
-- 作品集交互概念演示：`../portfolio/projects/english-assistant-demo.html`
 
 当前目标不是重做一个很大的聊天助手。V3.2 已完成多语言分层阅读闭环；下一阶段只验证围绕当前内容的一次性追问是否真的有使用价值。
 
@@ -34,28 +33,11 @@
 - 按需进入解释：需要学习时，再展开词义、短语、句子结构或例句。
 - 不优先接入聊天软件，不做语音转文字，不做复杂多轮对话。
 
-## 原型来源
-
-原型文件位于共享盘：
-
-`/Volumes/.claude/skill/项目及待办/英语助手`
-
-已看到的主要文件：
-
-- `float.html`
-- `float_server.py`
-- `pet/pet.html`
-- `pet/pet_server.py`
-- `pet/pet_tk.py`
-
-原型中已经包含桌宠 UI、剪贴板轮询、DeepSeek API 调用、浮窗展示和错误提示。v2 会基于这些能力重新整理，而不是从零幻想。
-
 ## 本地目录
 
-- `MEMORY.md`：项目记忆、待做清单、进度追踪。
-- `docs/`：项目体检、v2 功能说明、后续设计记录。
-- `src/`：后续放整理后的代码。
-- `assets/`：后续放截图、桌宠形象、演示素材。
+- `docs/`：版本说明、验收记录和产品设计。
+- `src/`：桌宠、翻译与文章模式代码。
+- `assets/`：截图和演示素材。
 - `.env.example`：API key 配置示例，不提交真实 key。
 
 ## 安全提醒
@@ -68,7 +50,7 @@
 
 ## 当前可运行入口
 
-目前已经有两个入口：
+目前已经有三个入口：
 
 - `src/qt_desk_pet.py`：当前默认桌宠程序（透明、无边框、置顶）
 - `src/desk_pet_v2.py`：旧版 Tk 稳定回退程序与共用翻译逻辑
@@ -82,20 +64,28 @@
 
 - `pyperclip`：读取剪贴板
 
-推荐做法是使用项目自己的虚拟环境：
+推荐使用项目自己的虚拟环境。
+
+macOS：
 
 ```bash
-/Users/shuke/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python3 -m venv .venv
+python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-```
-
-之后优先用 `.venv` 里的 Python 运行桌宠：
-
-```bash
 .venv/bin/python src/qt_desk_pet.py
 ```
 
 也可以直接双击项目根目录的 `run_pet.command`。
+
+Windows 首次安装：
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+也可以直接双击 `run_pet_windows.bat`；环境准备完成后，日常使用双击 `LanguagePet.pyw`，不会出现控制台窗口。
+
+桌宠会自动忽略复制到剪贴板的 Windows、macOS 和 Linux 文件路径，不调用翻译 API。
 
 ## API key 配置方式
 
@@ -104,10 +94,16 @@
 - 系统环境变量 `DEEPSEEK_API_KEY`
 - 项目根目录下的 `.env`
 
-最省事的本地做法是：
+macOS：
 
 ```bash
 cp .env.example .env
+```
+
+Windows PowerShell：
+
+```powershell
+Copy-Item .env.example .env
 ```
 
 然后把 `.env` 里的占位值改成你自己的 key。

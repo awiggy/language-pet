@@ -57,6 +57,7 @@ try:
         count_source_units,
         detect_text_language,
         is_quick_translation_mode,
+        is_probable_file_path_clipboard,
         load_api_key,
         multilingual_mode_profile,
         multilingual_pair_profile,
@@ -87,6 +88,7 @@ except ImportError:  # direct launch: python src/qt_desk_pet.py
         count_source_units,
         detect_text_language,
         is_quick_translation_mode,
+        is_probable_file_path_clipboard,
         load_api_key,
         multilingual_mode_profile,
         multilingual_pair_profile,
@@ -1512,7 +1514,7 @@ class QtDeskPet(QObject):
         self.result_cache: dict[tuple[str, str], TranslationResult] = {}
         self.bubble: BubbleWidget | None = None
         self.article_panel: ArticlePanel | None = None
-        self.settings = QSettings("Shuke", "EnglishPet")
+        self.settings = QSettings("LanguagePet", "EnglishPet")
         legacy_target = str(self.settings.value("preferred_target_language", "zh"))
         stored_primary = str(self.settings.value("primary_language", legacy_target))
         self.primary_language = stored_primary if stored_primary in SUPPORTED_LANGUAGES else "zh"
@@ -1700,6 +1702,10 @@ class QtDeskPet(QObject):
         candidate = candidate.strip()
 
         if not candidate:
+            return
+        if is_probable_file_path_clipboard(candidate):
+            self.last_clipboard_text = candidate
+            logging.info("qt_clipboard_ignored reason=file_path chars=%s", len(candidate))
             return
         source_language = detect_text_language(candidate)
         if source_language == "unknown":
