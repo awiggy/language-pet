@@ -35,10 +35,9 @@
 
 ## 本地目录
 
-
-- `docs/`：项目体检、v2 功能说明、后续设计记录。
-- `src/`：后续放整理后的代码。
-- `assets/`：后续放截图、桌宠形象、演示素材。
+- `docs/`：版本说明、验收记录和产品设计。
+- `src/`：桌宠、翻译与文章模式代码。
+- `assets/`：截图和演示素材。
 - `.env.example`：API key 配置示例，不提交真实 key。
 
 ## 安全提醒
@@ -51,7 +50,7 @@
 
 ## 当前可运行入口
 
-目前已经有两个入口：
+目前已经有三个入口：
 
 - `src/qt_desk_pet.py`：当前默认桌宠程序（透明、无边框、置顶）
 - `src/desk_pet_v2.py`：旧版 Tk 稳定回退程序与共用翻译逻辑
@@ -65,15 +64,28 @@
 
 - `pyperclip`：读取剪贴板
 
-推荐做法是使用项目自己的虚拟环境：
+推荐使用项目自己的虚拟环境。
+
+macOS：
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python src/qt_desk_pet.py
+```
+
+也可以直接双击项目根目录的 `run_pet.command`。
+
+Windows 首次安装：
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe src\qt_desk_pet.py
 ```
 
-也可以直接双击项目根目录的 `run_pet_windows.bat`。
+也可以直接双击 `run_pet_windows.bat`；环境准备完成后，日常使用双击 `LanguagePet.pyw`，不会出现控制台窗口。
+
+桌宠会自动忽略复制到剪贴板的 Windows、macOS 和 Linux 文件路径，不调用翻译 API。
 
 ## API key 配置方式
 
@@ -82,7 +94,13 @@ python -m venv .venv
 - 系统环境变量 `DEEPSEEK_API_KEY`
 - 项目根目录下的 `.env`
 
-最省事的本地做法是：
+macOS：
+
+```bash
+cp .env.example .env
+```
+
+Windows PowerShell：
 
 ```powershell
 Copy-Item .env.example .env

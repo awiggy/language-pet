@@ -368,6 +368,23 @@ logging.basicConfig(
 )
 
 
+def is_probable_file_path_clipboard(text: str) -> bool:
+    """Return True when the clipboard contains only local file-system paths."""
+
+    lines = [line.strip().strip("\"'") for line in text.splitlines() if line.strip()]
+    if not lines:
+        return False
+
+    def is_path_line(line: str) -> bool:
+        if re.match(r"(?i)^file://", line):
+            return True
+        if re.match(r"^[A-Za-z]:[\\/]", line):
+            return True
+        return line.startswith(("\\\\", "//", "/", "~/", "./", "../"))
+
+    return all(is_path_line(line) for line in lines)
+
+
 def _load_api_key_from_env_file() -> str:
     env_path = PROJECT_ROOT / ".env"
     if not env_path.exists():
@@ -1638,6 +1655,10 @@ if COCOA_AVAILABLE:
                     return
                 text = pyperclip.paste()
                 candidate = text.strip()
+                if is_probable_file_path_clipboard(candidate):
+                    self.last_clipboard_text = candidate
+                    logging.info("clipboard_ignored reason=file_path chars=%s", len(candidate))
+                    return
                 if (
                     candidate
                     and candidate != self.last_clipboard_text
@@ -1938,6 +1959,11 @@ class TkDeskPet:
                 return
             text = pyperclip.paste()
             candidate = text.strip()
+            if is_probable_file_path_clipboard(candidate):
+                self.last_clipboard_text = candidate
+                logging.info("clipboard_ignored reason=file_path chars=%s", len(candidate))
+                self.win.after(2000, self._poll_clipboard)
+                return
             if (
                 candidate
                 and candidate != self.last_clipboard_text

@@ -39,17 +39,20 @@ DEEPSEEK_API_KEY=你的真实key
 - 检查 `.env`；
 - 启动 `src\qt_desk_pet.py`。
 
-**日常启动：** 双击 `LanguagePet.pyw`。无控制台窗口、无黑屏闪烁，桌宠直接出现在右下角。
+**日常启动：** 双击 `LanguagePet.pyw`。无控制台窗口，桌宠直接出现在右下角。
 
-> `LanguagePet.pyw` 启动前会自动检查 `.venv`、`.env` 和主程序是否存在，缺失时写入启动日志到 `%TEMP%\english-pet-v2.log`，不会静默失败。
+> `LanguagePet.pyw` 会检查虚拟环境、API key 配置和主程序。启动失败时，原因会写入 `%TEMP%\english-pet-v2.log`。
 
 启动后复制支持的文字即可触发翻译。右键桌宠可以修改 Primary、Secondary 和界面语言，也可以退出。
+
+复制 Windows、macOS 或 Linux 文件路径时，桌宠会静默忽略，不调用翻译 API。
 
 如果不想双击，也可以在 PowerShell 执行：
 
 ```powershell
 .\.venv\Scripts\pythonw.exe src\qt_desk_pet.py
 ```
+
 ## 4. 先做本地演示
 
 如果不想立刻启动常驻桌宠，可以先验证 API：
