@@ -31,9 +31,9 @@ if not exist ".env" (
   exit /b 1
 )
 
-echo Starting Language Pet. Keep this window open while it runs.
-".venv\Scripts\python.exe" src\qt_desk_pet.py
-if errorlevel 1 goto :failed
+:: Use pythonw to avoid a lingering console window that kills the pet on close.
+echo Starting Language Pet...
+start "" ".venv\Scripts\pythonw.exe" src\qt_desk_pet.py
 exit /b 0
 
 :failed

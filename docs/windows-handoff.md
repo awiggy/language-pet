@@ -32,19 +32,23 @@ DEEPSEEK_API_KEY=你的真实key
 
 ## 3. 启动桌宠
 
-双击项目根目录的 `run_pet_windows.bat`。第一次会：
+**首次安装：** 双击项目根目录的 `run_pet_windows.bat`。第一次会：
 
 - 创建 `.venv`；
 - 安装 `PySide6` 和 `pyperclip`；
 - 检查 `.env`；
 - 启动 `src\qt_desk_pet.py`。
 
+**日常启动：** 双击 `LanguagePet.pyw`。无控制台窗口、无黑屏闪烁，桌宠直接出现在右下角。
+
+> `LanguagePet.pyw` 启动前会自动检查 `.venv`、`.env` 和主程序是否存在，缺失时写入启动日志到 `%TEMP%\english-pet-v2.log`，不会静默失败。
+
 启动后复制支持的文字即可触发翻译。右键桌宠可以修改 Primary、Secondary 和界面语言，也可以退出。
 
 如果不想双击，也可以在 PowerShell 执行：
 
 ```powershell
-.\.venv\Scripts\python.exe src\qt_desk_pet.py
+.\.venv\Scripts\pythonw.exe src\qt_desk_pet.py
 ```
 ## 4. 先做本地演示
 
