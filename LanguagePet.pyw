@@ -29,9 +29,13 @@ if not MAIN_SCRIPT.exists():
 if not ENV_FILE.exists():
     fail(".env 不存在，请复制 .env.example 并填入 DEEPSEEK_API_KEY")
 
-subprocess.Popen(
-    [str(VENV_PYTHON), str(MAIN_SCRIPT)],
-    creationflags=subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS
-    if sys.platform == "win32"
-    else 0,
-)
+try:
+    subprocess.Popen(
+        [str(VENV_PYTHON), str(MAIN_SCRIPT)],
+        cwd=str(HERE),
+        creationflags=subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS
+        if sys.platform == "win32"
+        else 0,
+    )
+except OSError as exc:
+    fail(f"无法启动桌宠进程: {exc}")
