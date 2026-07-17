@@ -1,4 +1,6 @@
-# Windows 最终复审说明
+# Windows v3.2.1 源码包复审说明
+
+> 这是 v3.2.1 源码交付的历史记录。普通用户版从 v3.2.2 起改用 PyInstaller EXE，构建与使用见 `windows-exe-user-guide.md`。
 
 本包以 macOS 主版本为唯一来源，合并 Windows 真机启动修复后生成。请在 Windows 复审通过后再推送 GitHub。
 
@@ -31,6 +33,6 @@
    - `file:///C:/Profiles/reader/article.txt`
 6. 复制普通英文句子，确认仍然正常翻译。
 7. 复制包含路径的完整句子，确认不会把整句误判成路径。
-8. 临时移走 `.env` 且清除系统环境变量，确认日志记录配置缺失。
+8. 临时移走 `.env` 且清除系统环境变量，确认首次配置窗口出现。
 9. 恢复配置，确认右键退出和再次启动正常。
 10. 上传前再次确认 `.env`、`.venv/`、日志、PID 和 `MEMORY.md` 未进入 Git。

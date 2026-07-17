@@ -6,3 +6,6 @@ __pycache__/
 MEMORY.md
 *.log
 *.pid
+.build-venv/
+build/
+dist/

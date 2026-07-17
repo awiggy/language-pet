@@ -11,10 +11,14 @@ import sys
 HERE = Path(__file__).resolve().parent
 VENV_PYTHON = HERE / ".venv" / "Scripts" / "pythonw.exe"
 MAIN_SCRIPT = HERE / "src" / "qt_desk_pet.py"
-ENV_FILE = HERE / ".env"
-LOG_PATH = Path(os.environ.get("TEMP") or os.environ.get("TMP") or Path.home()) / (
-    "english-pet-v2.log"
-)
+LOG_DIR = Path(
+    os.environ.get("LOCALAPPDATA")
+    or os.environ.get("TEMP")
+    or os.environ.get("TMP")
+    or Path.home()
+) / "LanguagePet"
+LOG_DIR.mkdir(parents=True, exist_ok=True)
+LOG_PATH = LOG_DIR / "english-pet-v2.log"
 
 
 def fail(reason: str) -> None:
@@ -32,9 +36,6 @@ if not VENV_PYTHON.exists():
     fail(".venv 不存在，请先运行 run_pet_windows.bat")
 if not MAIN_SCRIPT.exists():
     fail("src/qt_desk_pet.py 缺失，请检查项目完整性")
-if not ENV_FILE.exists() and not os.environ.get("DEEPSEEK_API_KEY", "").strip():
-    fail(".env 不存在，且未设置 DEEPSEEK_API_KEY")
-
 creation_flags = 0
 if sys.platform == "win32":
     creation_flags = subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS

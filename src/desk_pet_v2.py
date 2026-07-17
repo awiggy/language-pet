@@ -350,14 +350,42 @@ class TranslationResult:
     cacheable: bool = True
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = (
+    Path(sys.executable).resolve().parent
+    if getattr(sys, "frozen", False)
+    else Path(__file__).resolve().parents[1]
+)
 PET_TRANSPARENT_COLOR = "#010101"
 BUBBLE_TRANSPARENT_COLOR = "#010102"
-RUNTIME_DIR = (
-    Path(os.environ.get("TEMP") or os.environ.get("TMP") or Path.home())
-    if sys.platform == "win32"
-    else Path("/tmp")
-)
+if sys.platform == "win32":
+    RUNTIME_DIR = Path(
+        os.environ.get("LOCALAPPDATA")
+        or os.environ.get("TEMP")
+        or os.environ.get("TMP")
+        or Path.home()
+    ) / "LanguagePet"
+    USER_CONFIG_DIR = Path(
+        os.environ.get("APPDATA")
+        or os.environ.get("LOCALAPPDATA")
+        or Path.home()
+    ) / "LanguagePet"
+elif sys.platform == "darwin":
+    RUNTIME_DIR = Path("/tmp")
+    USER_CONFIG_DIR = Path.home() / "Library" / "Application Support" / "LanguagePet"
+else:
+    RUNTIME_DIR = Path("/tmp")
+    USER_CONFIG_DIR = Path(
+        os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
+    ) / "LanguagePet"
+
+try:
+    RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+except OSError:
+    RUNTIME_DIR = Path(
+        os.environ.get("TEMP") or os.environ.get("TMP") or Path.home()
+    )
+    RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+USER_ENV_PATH = USER_CONFIG_DIR / "config.env"
 LOG_PATH = RUNTIME_DIR / "english-pet-v2.log"
 PID_PATH = RUNTIME_DIR / "english-pet-v2.pid"
 
@@ -385,8 +413,8 @@ def is_probable_file_path_clipboard(text: str) -> bool:
     return all(is_path_line(line) for line in lines)
 
 
-def _load_api_key_from_env_file() -> str:
-    env_path = PROJECT_ROOT / ".env"
+def _load_api_key_from_env_file(env_path: Path | None = None) -> str:
+    env_path = env_path or PROJECT_ROOT / ".env"
     if not env_path.exists():
         return ""
 
@@ -1431,8 +1459,26 @@ def load_api_key() -> str:
     if not api_key:
         api_key = _load_api_key_from_env_file()
     if not api_key:
+        api_key = _load_api_key_from_env_file(USER_ENV_PATH)
+    if not api_key:
         raise MissingAPIKeyError("Missing DEEPSEEK_API_KEY")
     return api_key
+
+
+def save_api_key(api_key: str) -> Path:
+    cleaned = api_key.strip()
+    if not cleaned:
+        raise MissingAPIKeyError("Missing DEEPSEEK_API_KEY")
+    if "\n" in cleaned or "\r" in cleaned:
+        raise ValueError("API key must be a single line")
+    USER_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    USER_ENV_PATH.write_text(
+        f"DEEPSEEK_API_KEY={cleaned}\n",
+        encoding="utf-8",
+    )
+    if sys.platform != "win32":
+        USER_ENV_PATH.chmod(0o600)
+    return USER_ENV_PATH
 
 
 def show_startup_error(message: str) -> None:

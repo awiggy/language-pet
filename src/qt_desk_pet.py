@@ -27,8 +27,11 @@ from PySide6.QtWidgets import (
     QApplication,
     QFrame,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
+    QLineEdit,
     QMenu,
+    QMessageBox,
     QPushButton,
     QTabWidget,
     QTextEdit,
@@ -44,6 +47,7 @@ try:
         MAX_INPUT_CHARS,
         MIN_TRIGGER_INTERVAL_SECONDS,
         PARAGRAPH_EXPLAIN_MAX_WORDS,
+        LOG_PATH,
         PID_PATH,
         DeepSeekClient,
         LANGUAGE_NAMES_EN,
@@ -59,6 +63,7 @@ try:
         is_quick_translation_mode,
         is_probable_file_path_clipboard,
         load_api_key,
+        save_api_key,
         multilingual_mode_profile,
         multilingual_pair_profile,
         quick_mode_profile,
@@ -75,6 +80,7 @@ except ImportError:  # direct launch: python src/qt_desk_pet.py
         MAX_INPUT_CHARS,
         MIN_TRIGGER_INTERVAL_SECONDS,
         PARAGRAPH_EXPLAIN_MAX_WORDS,
+        LOG_PATH,
         PID_PATH,
         DeepSeekClient,
         LANGUAGE_NAMES_EN,
@@ -90,6 +96,7 @@ except ImportError:  # direct launch: python src/qt_desk_pet.py
         is_quick_translation_mode,
         is_probable_file_path_clipboard,
         load_api_key,
+        save_api_key,
         multilingual_mode_profile,
         multilingual_pair_profile,
         quick_mode_profile,
@@ -2474,16 +2481,76 @@ class QtDeskPet(QObject):
             logging.exception("qt_mac_notification_failed")
 
 
+def _ensure_api_key() -> bool:
+    try:
+        load_api_key()
+        return True
+    except MissingAPIKeyError:
+        pass
+    except Exception as exc:
+        logging.exception("qt_api_key_read_failed")
+        QMessageBox.critical(
+            None,
+            "Language Pet 配置读取失败",
+            f"无法读取 API key 配置：{exc}\n\n日志位置：{LOG_PATH}",
+        )
+        return False
+
+    api_key, accepted = QInputDialog.getText(
+        None,
+        "Language Pet · 首次配置",
+        "请输入你自己的 DeepSeek API key。\n"
+        "它只保存在当前系统用户的配置目录，不会写入程序或上传。",
+        QLineEdit.Password,
+    )
+    if not accepted:
+        QMessageBox.information(
+            None,
+            "Language Pet 未配置",
+            "尚未保存 API key，程序没有启动。\n"
+            "下次启动 Language Pet 可以重新配置。",
+        )
+        return False
+
+    try:
+        save_api_key(api_key)
+        return True
+    except Exception as exc:
+        logging.exception("qt_api_key_save_failed")
+        QMessageBox.critical(
+            None,
+            "Language Pet 配置失败",
+            f"无法保存 API key：{exc}\n\n日志位置：{LOG_PATH}",
+        )
+        return False
+
+
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("EnglishPet")
     app.setQuitOnLastWindowClosed(False)
+    if not _ensure_api_key():
+        return 2
     try:
         controller = QtDeskPet(app)
         app._english_pet_controller = controller  # keep the QObject alive
     except MissingAPIKeyError:
         logging.exception("qt_missing_api_key")
+        QMessageBox.critical(
+            None,
+            "Language Pet 无法启动",
+            f"没有读取到 API key。\n\n日志位置：{LOG_PATH}",
+        )
         return 2
+    except Exception as exc:
+        logging.exception("qt_startup_failed")
+        QMessageBox.critical(
+            None,
+            "Language Pet 启动失败",
+            f"程序未能启动：{type(exc).__name__}: {exc}\n\n"
+            f"日志位置：{LOG_PATH}",
+        )
+        return 1
     return app.exec()
 
 

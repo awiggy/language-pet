@@ -9,10 +9,12 @@
 - `v3.1` 已于 2026-07-11 真机验收并封档：桌宠状态机、休眠与唤醒均已完成，外观仍可独立重画。
 - v3.2-B 多语言短文本已验收并以 `v3.2-b` 封档。
 - `v3.2` 已于 2026-07-14 完成 F01–F12 真机验收并封档：五语言设置、速读、段落按需完整翻译、多语言文章、双语难点、缓存与错误恢复均已完成。
+- `v3.2.2` Windows EXE 用户版已进入构建候选：依赖封装、首次 key 配置、可见启动错误和固定日志路径已完成，等待 Windows 真机打包验收。
 - v2 完整记录：`docs/releases/v2.0.md`
 - v3.0 完整记录：`docs/releases/v3.0.md`
 - v3.1 完整记录：`docs/releases/v3.1.md`
 - v3.2 完整记录：`docs/releases/v3.2.md`
+- v3.2.2 构建记录：`docs/releases/v3.2.2.md`
 - v3 功能边界：`docs/v3-spec.md`
 - v3 实际进度：`docs/v3-progress.md`
 - v3.1 状态机：`docs/v3.1-state-spec.md`
@@ -87,12 +89,26 @@ python -m venv .venv
 
 桌宠会自动忽略复制到剪贴板的 Windows、macOS 和 Linux 文件路径，不调用翻译 API。
 
+## Windows 用户版 EXE
+
+普通用户不应再接收源码包。Windows 构建人员使用 64 位 Python 3.12 双击 `build_windows_exe.bat`，脚本会在隔离环境中安装 PyInstaller，并生成：
+
+```text
+dist\LanguagePet\LanguagePet.exe
+dist\language-pet-v3.2.2-windows-x64.zip
+```
+
+必须发送完整 ZIP，不能只发送单独的 EXE；Qt 和 Python 运行文件位于同一发布目录中。用户无需安装 Python，首次启动会通过图形界面配置自己的 DeepSeek API key。
+
+详细用户说明见 `docs/windows-exe-user-guide.md`。
+
 ## API key 配置方式
 
-现在支持两种读取方式：
+现在支持三种读取方式：
 
 - 系统环境变量 `DEEPSEEK_API_KEY`
 - 项目根目录下的 `.env`
+- 首次启动图形界面保存的用户配置
 
 macOS：
 

@@ -16,13 +16,13 @@ C:\Users\你的用户名\Documents\LanguagePet
 
 1. 安装 Python 3.11 或更新版本，安装时勾选 **Add Python to PATH**。
 2. 解压源码包。
-3. 在项目根目录复制配置模板：
+3. API key 可以在桌宠首次启动时通过图形界面输入。开发调试时也可以在项目根目录复制配置模板：
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-4. 用记事本打开 `.env`，只填写自己的 key：
+4. 如果选择 `.env` 方式，用记事本打开 `.env`，只填写自己的 key：
 
 ```text
 DEEPSEEK_API_KEY=你的真实key
@@ -36,12 +36,12 @@ DEEPSEEK_API_KEY=你的真实key
 
 - 创建 `.venv`；
 - 安装 `PySide6` 和 `pyperclip`；
-- 检查 `.env`；
+- 缺少 key 时显示首次配置窗口；
 - 启动 `src\qt_desk_pet.py`。
 
 **日常启动：** 双击 `LanguagePet.pyw`。无控制台窗口，桌宠直接出现在右下角。
 
-> `LanguagePet.pyw` 会检查虚拟环境、API key 配置和主程序。启动失败时，原因会写入 `%TEMP%\english-pet-v2.log`。
+> `LanguagePet.pyw` 会检查虚拟环境和主程序。缺少 key 时，应用会弹出首次配置窗口。启动失败时，原因会写入 `%LOCALAPPDATA%\LanguagePet\english-pet-v2.log`。
 
 启动后复制支持的文字即可触发翻译。右键桌宠可以修改 Primary、Secondary 和界面语言，也可以退出。
 
@@ -71,9 +71,21 @@ DEEPSEEK_API_KEY=你的真实key
 6. 断网测试一次，确认进入灰色失败状态而不是崩溃。
 7. 右键退出，再次启动确认没有旧进程阻塞。
 
-日志和单实例 PID 会写入 Windows 系统临时目录，不会写入项目目录，也不会进入 Git。
+日志和单实例 PID 默认写入 `%LOCALAPPDATA%\LanguagePet`，不会写入项目目录，也不会进入 Git。
 
-## 6. 上传 GitHub 前检查
+## 6. 构建普通用户版 EXE
+
+源码包只用于开发和复审。向普通用户分发时，在 64 位 Windows 和 Python 3.12 环境中双击：
+
+```text
+build_windows_exe.bat
+```
+
+构建完成后发送 `dist\language-pet-v3.2.2-windows-x64.zip`。不要单独发送 `LanguagePet.exe`，也不要把真实 `.env` 或 API key 打进发布包。
+
+该发布包包含 Python、PySide6、pyperclip 和应用代码。用户完整解压后双击 `LanguagePet.exe` 即可。
+
+## 7. 上传 GitHub 前检查
 
 在 Windows 项目根目录执行：
 
