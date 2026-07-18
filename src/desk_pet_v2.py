@@ -16,7 +16,6 @@ import math
 import os
 import queue
 import re
-import signal
 import subprocess
 import sys
 import threading
@@ -145,18 +144,21 @@ def build_multilingual_quick_prompt(
     support_name = LANGUAGE_NAMES_ZH[support]
     if target_language == "en":
         output_rule = (
-            "只返回两行：英文：... 表达提示：..."
-            f"第一行用自然英文完整翻译；第二行用{support_name}提示一个重要的语气或用词选择。"
+            "严格只返回两个字段，每个字段独占一行，字段名和顺序不得改变："
+            "英文：...\n表达提示：...。"
+            f"英文字段用自然英文完整翻译；表达提示字段用{support_name}提示一个重要的语气或用词选择。"
         )
     elif target_language == "zh":
         output_rule = (
-            "只返回两行：翻译：... 要点：..."
-            f"第一行用自然简体中文完整翻译；第二行用{support_name}提示一个影响理解的语气或表达。"
+            "严格只返回两个字段，每个字段独占一行，字段名和顺序不得改变："
+            "翻译：...\n要点：...。"
+            f"翻译字段用自然简体中文完整翻译；要点字段用{support_name}提示一个影响理解的语气或表达。"
         )
     else:
         output_rule = (
-            f"只返回两行：翻译：... 要点：..."
-            f"第一行用自然{target_name}完整翻译；第二行用{support_name}提示一个重要的语气或表达。"
+            "严格只返回两个字段，每个字段独占一行，字段名和顺序不得改变："
+            "翻译：...\n要点：...。"
+            f"翻译字段用自然{target_name}完整翻译；要点字段用{support_name}提示一个重要的语气或表达。"
         )
     if support != target_language:
         output_rule += (
@@ -350,16 +352,43 @@ class TranslationResult:
     cacheable: bool = True
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = (
+    Path(sys.executable).resolve().parent
+    if getattr(sys, "frozen", False)
+    else Path(__file__).resolve().parents[1]
+)
 PET_TRANSPARENT_COLOR = "#010101"
 BUBBLE_TRANSPARENT_COLOR = "#010102"
-RUNTIME_DIR = (
-    Path(os.environ.get("TEMP") or os.environ.get("TMP") or Path.home())
-    if sys.platform == "win32"
-    else Path("/tmp")
-)
+if sys.platform == "win32":
+    RUNTIME_DIR = Path(
+        os.environ.get("LOCALAPPDATA")
+        or os.environ.get("TEMP")
+        or os.environ.get("TMP")
+        or Path.home()
+    ) / "LanguagePet"
+    USER_CONFIG_DIR = Path(
+        os.environ.get("APPDATA")
+        or os.environ.get("LOCALAPPDATA")
+        or Path.home()
+    ) / "LanguagePet"
+elif sys.platform == "darwin":
+    RUNTIME_DIR = Path("/tmp")
+    USER_CONFIG_DIR = Path.home() / "Library" / "Application Support" / "LanguagePet"
+else:
+    RUNTIME_DIR = Path("/tmp")
+    USER_CONFIG_DIR = Path(
+        os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
+    ) / "LanguagePet"
+
+try:
+    RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+except OSError:
+    RUNTIME_DIR = Path(
+        os.environ.get("TEMP") or os.environ.get("TMP") or Path.home()
+    )
+    RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+USER_ENV_PATH = USER_CONFIG_DIR / "config.env"
 LOG_PATH = RUNTIME_DIR / "english-pet-v2.log"
-PID_PATH = RUNTIME_DIR / "english-pet-v2.pid"
 
 logging.basicConfig(
     filename=LOG_PATH,
@@ -385,8 +414,120 @@ def is_probable_file_path_clipboard(text: str) -> bool:
     return all(is_path_line(line) for line in lines)
 
 
-def _load_api_key_from_env_file() -> str:
-    env_path = PROJECT_ROOT / ".env"
+_SENSITIVE_TOKEN_PATTERNS = (
+    re.compile(r"(?i)\bsk-[A-Za-z0-9_-]{12,}\b"),
+    re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{12,}(?=$|[\s,;])"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"),
+    re.compile(r"\bAKIA[A-Z0-9]{16}\b"),
+    re.compile(r"\bAIza[A-Za-z0-9_-]{30,}\b"),
+    re.compile(r"(?i)-----BEGIN(?: [A-Z]+)* PRIVATE KEY-----"),
+    re.compile(
+        r"(?i)\b(?:api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|"
+        r"password|passwd|private[_-]?key|secret|session[_-]?id|cookie)"
+        r"\s*[:=]\s*[A-Za-z0-9._~+/=-]{8,}"
+    ),
+)
+_UUID_PATTERN = re.compile(
+    r"(?i)^\{?[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-"
+    r"[89ab][0-9a-f]{3}-[0-9a-f]{12}\}?$"
+)
+_HEX_DIGEST_PATTERN = re.compile(r"(?i)^(?:0x)?[0-9a-f]{32,128}$")
+_JWT_PATTERN = re.compile(
+    r"^[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}$"
+)
+_URL_PATTERN = re.compile(r"(?i)^(?:[a-z][a-z0-9+.-]{1,20}://|www\.)\S+$")
+_EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+_SEMVER_PATTERN = re.compile(r"(?i)^v?\d+(?:\.\d+){1,3}(?:[-+][A-Za-z0-9.-]+)?$")
+_TECHNICAL_IDENTIFIER_PATTERN = re.compile(
+    r"^(?:api|sdk|http|https|json|jwt|oauth|uuid|sha|md5)"
+    r"(?:[_-][A-Za-z0-9]+|[A-Z][A-Za-z0-9]*|\d[A-Za-z0-9]*)+$"
+)
+_KEYBOARD_GIBBERISH_PATTERN = re.compile(
+    r"(?i)(?:qwerty|asdfgh|zxcvbn|poiuyt|lkjhgf|mnbvcx)"
+)
+
+
+def is_probable_sensitive_or_non_language_clipboard(text: str) -> bool:
+    """Return True for high-confidence secrets and machine-like clipboard text.
+
+    The filter is intentionally conservative: normal words, short acronyms and
+    natural sentences remain eligible for translation.
+    """
+
+    candidate = text.strip()
+    if not candidate:
+        return False
+
+    if any(pattern.search(candidate) for pattern in _SENSITIVE_TOKEN_PATTERNS):
+        return True
+
+    compact = candidate.strip("\"'` ")
+    if _URL_PATTERN.fullmatch(compact) or _EMAIL_PATTERN.fullmatch(compact):
+        return True
+    if _UUID_PATTERN.fullmatch(compact) or _HEX_DIGEST_PATTERN.fullmatch(compact):
+        return True
+    if _JWT_PATTERN.fullmatch(compact) or _SEMVER_PATTERN.fullmatch(compact):
+        return True
+
+    if re.fullmatch(r"(.)\1{7,}", compact, flags=re.DOTALL):
+        return True
+    if _KEYBOARD_GIBBERISH_PATTERN.search(compact) and not any(ch.isspace() for ch in compact):
+        return True
+
+    # Serial numbers and generated identifiers often alternate letters and
+    # digits without forming a translatable word (for example A1B2C3...).
+    if len(compact) >= 12 and (
+        re.fullmatch(r"(?:[A-Za-z]\d){6,}", compact)
+        or re.fullmatch(r"(?:\d[A-Za-z]){6,}", compact)
+    ):
+        return True
+
+    if not any(ch.isspace() for ch in compact):
+        if "_" in compact and re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", compact):
+            return True
+        if _TECHNICAL_IDENTIFIER_PATTERN.fullmatch(compact) and len(compact) >= 6:
+            return True
+        if re.fullmatch(r"[A-Za-z][A-Za-z0-9$]*(?:\.{1,2}|::|/)[A-Za-z0-9$_.:/-]+", compact):
+            return True
+
+        if len(compact) >= 16 and re.fullmatch(r"[A-Za-z0-9._~+/=-]+", compact):
+            categories = sum(
+                (
+                    any(ch.islower() for ch in compact),
+                    any(ch.isupper() for ch in compact),
+                    any(ch.isdigit() for ch in compact),
+                    any(ch in "._~+/=-" for ch in compact),
+                )
+            )
+            if categories >= 3:
+                return True
+
+        if len(compact) >= 24 and re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", compact):
+            base64_categories = sum(
+                (
+                    any(ch.islower() for ch in compact),
+                    any(ch.isupper() for ch in compact),
+                    any(ch.isdigit() for ch in compact),
+                    compact.endswith("=") or any(ch in "+/" for ch in compact),
+                )
+            )
+            if base64_categories >= 3:
+                return True
+
+        if len(compact) >= 32 and compact.isascii() and compact.isalpha():
+            return True
+
+    if len(candidate) >= 12:
+        symbols = sum(not ch.isalnum() and not ch.isspace() for ch in candidate)
+        if symbols / len(candidate) >= 0.4:
+            return True
+
+    return False
+
+
+def _load_api_key_from_env_file(env_path: Path | None = None) -> str:
+    env_path = env_path or PROJECT_ROOT / ".env"
     if not env_path.exists():
         return ""
 
@@ -1371,59 +1512,21 @@ class DeepSeekClient:
             quick_profile[2],
         )
         visible_content = strip_support_validation_markers(content)
-        first_line = next(
-            (line.strip() for line in visible_content.splitlines() if line.strip()),
+        main_label = "英文" if quick_profile[1] == "en" else "翻译"
+        main_line = next(
+            (
+                line.strip()
+                for line in visible_content.splitlines()
+                if line.strip().startswith((f"{main_label}：", f"{main_label}:"))
+            ),
             "",
         )
-        repair_input = (
-            f"Source text:\n{text[:input_limit]}\n\n"
-            "Return only the requested language note. Do not imitate or "
-            "continue the language used by the main translation."
-        )
-        repaired_note_raw = request_content(
-            SUPPORT_NOTE_PROMPTS[quick_profile[2]],
-            repair_input,
-            80,
-            0.1,
-        )
-        repaired_note_lines = [
-            line.strip() for line in repaired_note_raw.splitlines() if line.strip()
-        ]
-        repaired_note_line = repaired_note_lines[0] if repaired_note_lines else ""
-        if (
-            repaired_note_line in SUPPORT_VALIDATION_MARKERS.values()
-            and len(repaired_note_lines) > 1
-        ):
-            repaired_note_line = f"{repaired_note_line} {repaired_note_lines[1]}"
-        repaired_note = strip_result_label(repaired_note_line)
-        if support_language_payload_matches(
-            repaired_note,
-            support_note_explanation(repaired_note),
-            quick_profile[2],
-        ):
-            visible_repaired_note = strip_support_validation_markers(repaired_note)
-            note_label = "表达提示" if quick_profile[1] == "en" else "要点"
-            repaired_content = f"{first_line}\n{note_label}：{visible_repaired_note}"
-            logging.info(
-                "quick_support_note_repaired mode=%s language=%s",
-                mode,
-                quick_profile[2],
+        if not main_line:
+            main_line = next(
+                (line.strip() for line in visible_content.splitlines() if line.strip()),
+                "",
             )
-            return TranslationResult(mode=mode, text=format_result_text(mode, repaired_content))
-
-        logging.warning(
-            "quick_support_language_mismatch mode=%s expected=%s stage=repair",
-            mode,
-            quick_profile[2],
-        )
-
-        note_label = "表达提示" if quick_profile[1] == "en" else "要点"
-        repaired_content = f"{first_line}\n{note_label}：{SUPPORT_FALLBACK_NOTES[quick_profile[2]]}"
-        return TranslationResult(
-            mode=mode,
-            text=format_result_text(mode, repaired_content),
-            cacheable=False,
-        )
+        return TranslationResult(mode=mode, text=format_result_text(mode, main_line))
 
 
 def load_api_key() -> str:
@@ -1431,8 +1534,26 @@ def load_api_key() -> str:
     if not api_key:
         api_key = _load_api_key_from_env_file()
     if not api_key:
+        api_key = _load_api_key_from_env_file(USER_ENV_PATH)
+    if not api_key:
         raise MissingAPIKeyError("Missing DEEPSEEK_API_KEY")
     return api_key
+
+
+def save_api_key(api_key: str) -> Path:
+    cleaned = api_key.strip()
+    if not cleaned:
+        raise MissingAPIKeyError("Missing DEEPSEEK_API_KEY")
+    if "\n" in cleaned or "\r" in cleaned:
+        raise ValueError("API key must be a single line")
+    USER_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    USER_ENV_PATH.write_text(
+        f"DEEPSEEK_API_KEY={cleaned}\n",
+        encoding="utf-8",
+    )
+    if sys.platform != "win32":
+        USER_ENV_PATH.chmod(0o600)
+    return USER_ENV_PATH
 
 
 def show_startup_error(message: str) -> None:
@@ -1578,7 +1699,6 @@ if COCOA_AVAILABLE:
             self = objc.super(CocoaDeskPet, self).init()
             if self is None:
                 return None
-            self._claim_single_instance()
             logging.info("cocoa_desk_pet_start pid=%s", os.getpid())
             self.client = DeepSeekClient(load_api_key())
             self.last_clipboard_text = ""
@@ -1589,16 +1709,6 @@ if COCOA_AVAILABLE:
             self.pet_window = None
             self.pet_view = None
             return self
-
-        def _claim_single_instance(self):
-            if PID_PATH.exists():
-                try:
-                    previous_pid = int(PID_PATH.read_text(encoding="utf-8").strip())
-                    if previous_pid and previous_pid != os.getpid():
-                        os.kill(previous_pid, signal.SIGTERM)
-                except Exception:
-                    logging.exception("terminate_previous_instance_failed")
-            PID_PATH.write_text(str(os.getpid()), encoding="utf-8")
 
         def start(self):
             app = NSApplication.sharedApplication()
@@ -1658,6 +1768,13 @@ if COCOA_AVAILABLE:
                 if is_probable_file_path_clipboard(candidate):
                     self.last_clipboard_text = candidate
                     logging.info("clipboard_ignored reason=file_path chars=%s", len(candidate))
+                    return
+                if is_probable_sensitive_or_non_language_clipboard(candidate):
+                    self.last_clipboard_text = candidate
+                    logging.info(
+                        "clipboard_ignored reason=non_language_or_sensitive chars=%s",
+                        len(candidate),
+                    )
                     return
                 if (
                     candidate
@@ -1811,7 +1928,6 @@ if COCOA_AVAILABLE:
 
 class TkDeskPet:
     def __init__(self) -> None:
-        self._claim_single_instance()
         logging.info("desk_pet_start pid=%s", os.getpid())
         self.client = DeepSeekClient(load_api_key())
         self.last_clipboard_text = ""
@@ -1921,18 +2037,6 @@ class TkDeskPet:
             width=3,
         )
 
-    def _claim_single_instance(self) -> None:
-        if PID_PATH.exists():
-            try:
-                previous_pid = int(PID_PATH.read_text(encoding="utf-8").strip())
-                if previous_pid and previous_pid != os.getpid():
-                    os.kill(previous_pid, signal.SIGTERM)
-                    logging.info("terminated_previous_instance pid=%s", previous_pid)
-            except Exception:
-                logging.exception("terminate_previous_instance_failed")
-
-        PID_PATH.write_text(str(os.getpid()), encoding="utf-8")
-
     def _bind_events(self) -> None:
         self.drag_x = 0
         self.drag_y = 0
@@ -1964,6 +2068,14 @@ class TkDeskPet:
                 logging.info("clipboard_ignored reason=file_path chars=%s", len(candidate))
                 self.win.after(2000, self._poll_clipboard)
                 return
+            if is_probable_sensitive_or_non_language_clipboard(candidate):
+                self.last_clipboard_text = candidate
+                logging.info(
+                    "clipboard_ignored reason=non_language_or_sensitive chars=%s",
+                    len(candidate),
+                )
+                self.win.after(2000, self._poll_clipboard)
+                return
             if (
                 candidate
                 and candidate != self.last_clipboard_text
@@ -1987,7 +2099,11 @@ class TkDeskPet:
     def _perform_translation(self, text: str, mode: str) -> None:
         try:
             result = self.client.translate(text, mode)
-            logging.info("translation_success mode=%s text=%r", mode, result.text[:120])
+            logging.info(
+                "translation_success mode=%s chars=%s",
+                mode,
+                len(result.text),
+            )
             self._run_on_ui(self._show_bubble, result)
             self._run_on_ui(self._notify_result, result)
             self._run_on_ui(self._set_pet_state, "idle")

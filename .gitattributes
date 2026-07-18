@@ -3,3 +3,4 @@ EnglishPet.app/ export-ignore
 run_pet.command export-ignore
 .DS_Store export-ignore
 src/.DS_Store export-ignore
+MEMORY.md export-ignore

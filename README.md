@@ -9,10 +9,14 @@
 - `v3.1` 已于 2026-07-11 真机验收并封档：桌宠状态机、休眠与唤醒均已完成，外观仍可独立重画。
 - v3.2-B 多语言短文本已验收并以 `v3.2-b` 封档。
 - `v3.2` 已于 2026-07-14 完成 F01–F12 真机验收并封档：五语言设置、速读、段落按需完整翻译、多语言文章、双语难点、缓存与错误恢复均已完成。
+- `v3.2.2` Windows EXE 用户版已于 2026-07-18 完成自动化与 Windows 人工验收并封档。
+- `v3.2.3` 当前候选：在 API 调用前忽略高置信敏感串、路径与非自然机器文本，并停止在日志中记录翻译正文。
 - v2 完整记录：`docs/releases/v2.0.md`
 - v3.0 完整记录：`docs/releases/v3.0.md`
 - v3.1 完整记录：`docs/releases/v3.1.md`
 - v3.2 完整记录：`docs/releases/v3.2.md`
+- v3.2.2 构建记录：`docs/releases/v3.2.2.md`
+- v3.2.3 补丁记录：`docs/releases/v3.2.3.md`
 - v3 功能边界：`docs/v3-spec.md`
 - v3 实际进度：`docs/v3-progress.md`
 - v3.1 状态机：`docs/v3.1-state-spec.md`
@@ -21,7 +25,7 @@
 - v3.2 最终收口验收：`docs/v3.2-final-acceptance.md`
 - 翻译、多语言与 Chat 路线：`docs/product-direction.md`
 
-当前目标不是重做一个很大的聊天助手。V3.2 已完成多语言分层阅读闭环；下一阶段只验证围绕当前内容的一次性追问是否真的有使用价值。
+当前目标不是重做一个很大的聊天助手。V3.2.3 先降低剪贴板误触和日志泄露风险；下一功能版本再验证用户主动触发的截图 OCR 翻译。
 
 ## 当前定位
 
@@ -85,14 +89,28 @@ python -m venv .venv
 
 也可以直接双击 `run_pet_windows.bat`；环境准备完成后，日常使用双击 `LanguagePet.pyw`，不会出现控制台窗口。
 
-桌宠会自动忽略复制到剪贴板的 Windows、macOS 和 Linux 文件路径，不调用翻译 API。
+桌宠会在语言识别和 API 请求前自动忽略文件路径，以及高置信的 key、token、URL、邮箱、UUID、哈希、版本号和机器乱码。过滤用于降低误触风险，不应被当作密码保护工具；仍不要主动复制或分享真实密钥。
+
+## Windows 用户版 EXE
+
+普通用户不应再接收源码包。Windows 构建人员使用 64 位 Python 3.12 双击 `build_windows_exe.bat`，脚本会在隔离环境中安装 PyInstaller，并生成：
+
+```text
+dist\LanguagePet\LanguagePet.exe
+dist\language-pet-v3.2.3-windows-x64.zip
+```
+
+必须发送完整 ZIP，不能只发送单独的 EXE；Qt 和 Python 运行文件位于同一发布目录中。用户无需安装 Python，首次启动会通过图形界面配置自己的 DeepSeek API key。
+
+详细用户说明见 `docs/windows-exe-user-guide.md`。
 
 ## API key 配置方式
 
-现在支持两种读取方式：
+现在支持三种读取方式：
 
 - 系统环境变量 `DEEPSEEK_API_KEY`
 - 项目根目录下的 `.env`
+- 首次启动图形界面保存的用户配置
 
 macOS：
 
