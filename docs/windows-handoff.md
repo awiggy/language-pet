@@ -71,7 +71,7 @@ DEEPSEEK_API_KEY=你的真实key
 6. 断网测试一次，确认进入灰色失败状态而不是崩溃。
 7. 右键退出，再次启动确认没有旧进程阻塞。
 
-日志和单实例 PID 默认写入 `%LOCALAPPDATA%\LanguagePet`，不会写入项目目录，也不会进入 Git。
+日志和 Qt 单实例锁默认写入 `%LOCALAPPDATA%\LanguagePet`，不会写入项目目录，也不会进入 Git。锁会在进程异常终止或系统重启后由 Qt 自动识别并恢复。
 
 ## 6. 构建普通用户版 EXE
 

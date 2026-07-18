@@ -9,7 +9,6 @@ from __future__ import annotations
 import logging
 import math
 import os
-import signal
 import subprocess
 import sys
 import threading
@@ -21,7 +20,7 @@ except ImportError:  # pragma: no cover - non-macOS fallback
     NSPasteboard = None
     NSPasteboardTypeString = None
 
-from PySide6.QtCore import QObject, QPoint, QRectF, QSettings, Qt, QTimer, Signal
+from PySide6.QtCore import QLockFile, QObject, QPoint, QRectF, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QActionGroup, QColor, QCursor, QFont, QMouseEvent, QPainter, QPainterPath, QPen, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
@@ -48,7 +47,6 @@ try:
         MIN_TRIGGER_INTERVAL_SECONDS,
         PARAGRAPH_EXPLAIN_MAX_WORDS,
         LOG_PATH,
-        PID_PATH,
         DeepSeekClient,
         LANGUAGE_NAMES_EN,
         LANGUAGE_NATIVE_NAMES,
@@ -81,7 +79,6 @@ except ImportError:  # direct launch: python src/qt_desk_pet.py
         MIN_TRIGGER_INTERVAL_SECONDS,
         PARAGRAPH_EXPLAIN_MAX_WORDS,
         LOG_PATH,
-        PID_PATH,
         DeepSeekClient,
         LANGUAGE_NAMES_EN,
         LANGUAGE_NATIVE_NAMES,
@@ -113,6 +110,12 @@ UI_TEXT = {
         "menu_secondary": "第二语言",
         "menu_interface": "界面语言",
         "menu_follow": "跟随主要阅读语言",
+        "menu_reconfigure_key": "重新配置 API Key",
+        "api_key_title": "重新配置 API Key",
+        "api_key_prompt": "请输入新的 DeepSeek API Key：",
+        "api_key_empty": "API Key 不能为空，原有配置未更改。",
+        "api_key_success": "API Key 已保存并立即生效。",
+        "api_key_failure": "API Key 保存失败，原有配置保持不变。",
         "menu_exit": "退出桌宠",
         "title_quick": "速读模式",
         "title_explain": "解释模式",
@@ -159,6 +162,12 @@ UI_TEXT = {
         "menu_secondary": "Secondary language",
         "menu_interface": "Interface language",
         "menu_follow": "Follow primary language",
+        "menu_reconfigure_key": "Reconfigure API Key",
+        "api_key_title": "Reconfigure API Key",
+        "api_key_prompt": "Enter a new DeepSeek API Key:",
+        "api_key_empty": "The API Key cannot be empty. The existing configuration was not changed.",
+        "api_key_success": "The API Key was saved and is now active.",
+        "api_key_failure": "The API Key could not be saved. The existing configuration was kept.",
         "menu_exit": "Quit Language Pet",
         "title_quick": "Quick Read",
         "title_explain": "Explanation",
@@ -205,6 +214,12 @@ UI_TEXT = {
         "menu_secondary": "第二言語",
         "menu_interface": "表示言語",
         "menu_follow": "主な読書言語に合わせる",
+        "menu_reconfigure_key": "API Keyを再設定",
+        "api_key_title": "API Keyを再設定",
+        "api_key_prompt": "新しいDeepSeek API Keyを入力してください：",
+        "api_key_empty": "API Keyは空にできません。以前の設定は変更されていません。",
+        "api_key_success": "API Keyを保存し、すぐに反映しました。",
+        "api_key_failure": "API Keyを保存できませんでした。以前の設定を維持します。",
         "menu_exit": "Language Petを終了",
         "title_quick": "クイック翻訳",
         "title_explain": "詳しい説明",
@@ -251,6 +266,12 @@ UI_TEXT = {
         "menu_secondary": "보조 언어",
         "menu_interface": "인터페이스 언어",
         "menu_follow": "주요 읽기 언어 따르기",
+        "menu_reconfigure_key": "API Key 재설정",
+        "api_key_title": "API Key 재설정",
+        "api_key_prompt": "새 DeepSeek API Key를 입력하세요:",
+        "api_key_empty": "API Key는 비워 둘 수 없습니다. 기존 설정은 변경되지 않았습니다.",
+        "api_key_success": "API Key가 저장되어 즉시 적용되었습니다.",
+        "api_key_failure": "API Key를 저장하지 못했습니다. 기존 설정을 유지합니다.",
         "menu_exit": "Language Pet 종료",
         "title_quick": "빠른 번역",
         "title_explain": "자세한 설명",
@@ -297,6 +318,12 @@ UI_TEXT = {
         "menu_secondary": "Langue secondaire",
         "menu_interface": "Langue de l’interface",
         "menu_follow": "Suivre la langue principale",
+        "menu_reconfigure_key": "Reconfigurer la clé API",
+        "api_key_title": "Reconfigurer la clé API",
+        "api_key_prompt": "Saisissez une nouvelle clé API DeepSeek :",
+        "api_key_empty": "La clé API ne peut pas être vide. La configuration actuelle n’a pas été modifiée.",
+        "api_key_success": "La clé API a été enregistrée et est active immédiatement.",
+        "api_key_failure": "Impossible d’enregistrer la clé API. La configuration actuelle a été conservée.",
         "menu_exit": "Quitter Language Pet",
         "title_quick": "Traduction rapide",
         "title_explain": "Explication détaillée",
@@ -339,6 +366,38 @@ UI_TEXT = {
         "short_only": "Cette version multilingue ne traite actuellement que les textes courts. Copiez une section plus courte.",
     },
 }
+
+INSTANCE_LOCK_PATH = LOG_PATH.with_name("language-pet.lock")
+
+
+class InstanceLockError(RuntimeError):
+    pass
+
+
+def acquire_instance_lock(
+    lock_path=INSTANCE_LOCK_PATH,
+    lock_factory=QLockFile,
+):
+    lock = lock_factory(str(lock_path))
+    # Process liveness, not file age, determines whether a valid lock is stale.
+    lock.setStaleLockTime(0)
+    if lock.tryLock(250):
+        logging.info("qt_instance_lock_acquired")
+        return lock
+
+    error = lock.error()
+    if error == QLockFile.LockError.LockFailedError:
+        lock_info = lock.getLockInfo()
+        lock_pid = lock_info[0] if lock_info else 0
+        if lock_pid <= 0 and lock.removeStaleLockFile() and lock.tryLock(250):
+            logging.warning("qt_instance_corrupt_lock_removed")
+            return lock
+        if lock.error() == QLockFile.LockError.LockFailedError:
+            logging.info("qt_instance_already_running")
+            return None
+        error = lock.error()
+
+    raise InstanceLockError(f"QLockFile failed: {error}")
 
 LANGUAGE_NAMES_UI = {
     "zh": {"zh": "中文", "en": "英文", "ja": "日文", "ko": "韩文", "fr": "法文"},
@@ -540,6 +599,7 @@ class PetWidget(QWidget):
     primary_language_changed = Signal(str)
     secondary_language_changed = Signal(str)
     interface_language_mode_changed = Signal(str)
+    api_key_reconfigure_requested = Signal()
 
     COLORS = {
         "idle": (QColor("#8587f8"), QColor("#aaa7ff")),
@@ -658,6 +718,11 @@ class PetWidget(QWidget):
             interface_group.addAction(action)
             interface_actions.append(action)
 
+        menu.addSeparator()
+        key_action = menu.addAction(
+            ui_text(self.interface_language, "menu_reconfigure_key")
+        )
+        key_action.triggered.connect(self.api_key_reconfigure_requested.emit)
         menu.addSeparator()
         quit_action = menu.addAction(ui_text(self.interface_language, "menu_exit"))
         quit_action.triggered.connect(QApplication.quit)
@@ -1485,7 +1550,6 @@ class QtDeskPet(QObject):
     def __init__(self, app: QApplication) -> None:
         super().__init__()
         self.app = app
-        self._claim_single_instance()
         self.client = DeepSeekClient(load_api_key())
         self.bridge = TranslationBridge()
         self.bridge.succeeded.connect(self._translation_succeeded)
@@ -1555,6 +1619,7 @@ class QtDeskPet(QObject):
         self.pet.primary_language_changed.connect(self._set_primary_language)
         self.pet.secondary_language_changed.connect(self._set_secondary_language)
         self.pet.interface_language_mode_changed.connect(self._set_interface_language_mode)
+        self.pet.api_key_reconfigure_requested.connect(self._reconfigure_api_key)
         screen = app.primaryScreen().availableGeometry()
         self.pet.move(screen.right() - self.pet.width() - 24, screen.bottom() - self.pet.height() - 24)
         self.pet.double_clicked.connect(self._show_demo)
@@ -1586,6 +1651,44 @@ class QtDeskPet(QObject):
         self.settings.setValue("secondary_language", self.secondary_language)
         self.settings.setValue("interface_language_mode", self.interface_language_mode)
         self.settings.sync()
+
+    def _reconfigure_api_key(self) -> None:
+        api_key, accepted = QInputDialog.getText(
+            self.pet,
+            ui_text(self.interface_language, "api_key_title"),
+            ui_text(self.interface_language, "api_key_prompt"),
+            QLineEdit.Password,
+        )
+        if not accepted:
+            return
+
+        cleaned = api_key.strip()
+        if not cleaned:
+            QMessageBox.warning(
+                self.pet,
+                ui_text(self.interface_language, "api_key_title"),
+                ui_text(self.interface_language, "api_key_empty"),
+            )
+            return
+
+        try:
+            save_api_key(cleaned)
+        except Exception:
+            logging.exception("qt_api_key_reconfigure_save_failed")
+            QMessageBox.critical(
+                self.pet,
+                ui_text(self.interface_language, "api_key_title"),
+                ui_text(self.interface_language, "api_key_failure"),
+            )
+            return
+
+        self.client.api_key = cleaned
+        logging.info("qt_api_key_reconfigured")
+        QMessageBox.information(
+            self.pet,
+            ui_text(self.interface_language, "api_key_title"),
+            ui_text(self.interface_language, "api_key_success"),
+        )
 
     def _refresh_language_settings(self, show_message: bool = True) -> None:
         self.interface_language = effective_interface_language(
@@ -1664,19 +1767,6 @@ class QtDeskPet(QObject):
             return
         self.interface_language_mode = mode
         self._refresh_language_settings()
-
-    @staticmethod
-    def _claim_single_instance() -> None:
-        if PID_PATH.exists():
-            try:
-                previous_pid = int(PID_PATH.read_text(encoding="utf-8").strip())
-                if previous_pid and previous_pid != os.getpid():
-                    os.kill(previous_pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-            except Exception:
-                logging.exception("qt_terminate_previous_instance_failed")
-        PID_PATH.write_text(str(os.getpid()), encoding="utf-8")
 
     def _poll_native_clipboard(self) -> None:
         try:
@@ -2529,6 +2619,19 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("EnglishPet")
     app.setQuitOnLastWindowClosed(False)
+    try:
+        instance_lock = acquire_instance_lock()
+    except InstanceLockError as exc:
+        logging.error("qt_instance_lock_error error=%s", exc)
+        QMessageBox.critical(
+            None,
+            "Language Pet 启动失败",
+            f"无法创建单实例锁。\n\n日志位置：{LOG_PATH}",
+        )
+        return 1
+    if instance_lock is None:
+        return 0
+    app._english_pet_instance_lock = instance_lock
     if not _ensure_api_key():
         return 2
     try:

@@ -147,25 +147,23 @@ class SupportLanguageValidationTests(unittest.TestCase):
         self.assertNotIn("It means", result.text)
         self.assertNotIn("[[AUX_", result.text)
 
-    def test_quick_wrong_english_body_is_repaired_once(self) -> None:
+    def test_quick_wrong_english_body_keeps_translation_without_retry(self) -> None:
         initial = (
             "翻译：便利な道具は読書の流れを守ります。\n"
             "要点：[[AUX_EN]] Cela signifie que le lecteur continue sans interruption."
         )
-        repaired = (
-            '[[AUX_EN]] "reading flow" means the reader can continue '
-            "without interruption."
-        )
         result, payloads = self.run_translation(
             "quick_fr_ja_aux_en",
             "Un bon outil protège le rythme de lecture.",
-            [initial, repaired],
+            [initial],
         )
-        self.assertEqual(len(payloads), 2)
+        self.assertEqual(len(payloads), 1)
         self.assertTrue(result.cacheable)
-        self.assertIn("means the reader can continue", result.text)
+        self.assertIn("翻译：便利な道具は読書の流れを守ります。", result.text)
         self.assertNotIn("Cela signifie", result.text)
         self.assertNotIn("[[AUX_", result.text)
+        self.assertNotIn("copy", result.text.lower())
+        self.assertNotIn("复制", result.text)
 
     def test_failed_section_repair_never_leaks_internal_marker(self) -> None:
         initial = (
@@ -189,22 +187,23 @@ class SupportLanguageValidationTests(unittest.TestCase):
             result.text,
         )
 
-    def test_failed_quick_repair_uses_translation_line_without_marker(self) -> None:
+    def test_failed_quick_note_uses_translation_line_without_marker(self) -> None:
         initial = (
             "[[AUX_FR]]\n"
             "翻译：这是中文主体。\n"
             "要点：This helper is English, not French."
         )
-        failed_repair = "[[AUX_FR]] This is still English."
         result, payloads = self.run_translation(
             "quick_en_zh_aux_fr",
             "A useful tool protects attention.",
-            [initial, failed_repair],
+            [initial],
         )
-        self.assertEqual(len(payloads), 2)
-        self.assertFalse(result.cacheable)
+        self.assertEqual(len(payloads), 1)
+        self.assertTrue(result.cacheable)
         self.assertNotIn("[[AUX_", result.text)
         self.assertIn("翻译：这是中文主体。", result.text)
+        self.assertNotIn("Please copy", result.text)
+        self.assertNotIn("重新复制", result.text)
 
 
 if __name__ == "__main__":

@@ -16,7 +16,6 @@ import math
 import os
 import queue
 import re
-import signal
 import subprocess
 import sys
 import threading
@@ -145,18 +144,21 @@ def build_multilingual_quick_prompt(
     support_name = LANGUAGE_NAMES_ZH[support]
     if target_language == "en":
         output_rule = (
-            "只返回两行：英文：... 表达提示：..."
-            f"第一行用自然英文完整翻译；第二行用{support_name}提示一个重要的语气或用词选择。"
+            "严格只返回两个字段，每个字段独占一行，字段名和顺序不得改变："
+            "英文：...\n表达提示：...。"
+            f"英文字段用自然英文完整翻译；表达提示字段用{support_name}提示一个重要的语气或用词选择。"
         )
     elif target_language == "zh":
         output_rule = (
-            "只返回两行：翻译：... 要点：..."
-            f"第一行用自然简体中文完整翻译；第二行用{support_name}提示一个影响理解的语气或表达。"
+            "严格只返回两个字段，每个字段独占一行，字段名和顺序不得改变："
+            "翻译：...\n要点：...。"
+            f"翻译字段用自然简体中文完整翻译；要点字段用{support_name}提示一个影响理解的语气或表达。"
         )
     else:
         output_rule = (
-            f"只返回两行：翻译：... 要点：..."
-            f"第一行用自然{target_name}完整翻译；第二行用{support_name}提示一个重要的语气或表达。"
+            "严格只返回两个字段，每个字段独占一行，字段名和顺序不得改变："
+            "翻译：...\n要点：...。"
+            f"翻译字段用自然{target_name}完整翻译；要点字段用{support_name}提示一个重要的语气或表达。"
         )
     if support != target_language:
         output_rule += (
@@ -387,7 +389,6 @@ except OSError:
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
 USER_ENV_PATH = USER_CONFIG_DIR / "config.env"
 LOG_PATH = RUNTIME_DIR / "english-pet-v2.log"
-PID_PATH = RUNTIME_DIR / "english-pet-v2.pid"
 
 logging.basicConfig(
     filename=LOG_PATH,
@@ -1399,59 +1400,21 @@ class DeepSeekClient:
             quick_profile[2],
         )
         visible_content = strip_support_validation_markers(content)
-        first_line = next(
-            (line.strip() for line in visible_content.splitlines() if line.strip()),
+        main_label = "英文" if quick_profile[1] == "en" else "翻译"
+        main_line = next(
+            (
+                line.strip()
+                for line in visible_content.splitlines()
+                if line.strip().startswith((f"{main_label}：", f"{main_label}:"))
+            ),
             "",
         )
-        repair_input = (
-            f"Source text:\n{text[:input_limit]}\n\n"
-            "Return only the requested language note. Do not imitate or "
-            "continue the language used by the main translation."
-        )
-        repaired_note_raw = request_content(
-            SUPPORT_NOTE_PROMPTS[quick_profile[2]],
-            repair_input,
-            80,
-            0.1,
-        )
-        repaired_note_lines = [
-            line.strip() for line in repaired_note_raw.splitlines() if line.strip()
-        ]
-        repaired_note_line = repaired_note_lines[0] if repaired_note_lines else ""
-        if (
-            repaired_note_line in SUPPORT_VALIDATION_MARKERS.values()
-            and len(repaired_note_lines) > 1
-        ):
-            repaired_note_line = f"{repaired_note_line} {repaired_note_lines[1]}"
-        repaired_note = strip_result_label(repaired_note_line)
-        if support_language_payload_matches(
-            repaired_note,
-            support_note_explanation(repaired_note),
-            quick_profile[2],
-        ):
-            visible_repaired_note = strip_support_validation_markers(repaired_note)
-            note_label = "表达提示" if quick_profile[1] == "en" else "要点"
-            repaired_content = f"{first_line}\n{note_label}：{visible_repaired_note}"
-            logging.info(
-                "quick_support_note_repaired mode=%s language=%s",
-                mode,
-                quick_profile[2],
+        if not main_line:
+            main_line = next(
+                (line.strip() for line in visible_content.splitlines() if line.strip()),
+                "",
             )
-            return TranslationResult(mode=mode, text=format_result_text(mode, repaired_content))
-
-        logging.warning(
-            "quick_support_language_mismatch mode=%s expected=%s stage=repair",
-            mode,
-            quick_profile[2],
-        )
-
-        note_label = "表达提示" if quick_profile[1] == "en" else "要点"
-        repaired_content = f"{first_line}\n{note_label}：{SUPPORT_FALLBACK_NOTES[quick_profile[2]]}"
-        return TranslationResult(
-            mode=mode,
-            text=format_result_text(mode, repaired_content),
-            cacheable=False,
-        )
+        return TranslationResult(mode=mode, text=format_result_text(mode, main_line))
 
 
 def load_api_key() -> str:
@@ -1624,7 +1587,6 @@ if COCOA_AVAILABLE:
             self = objc.super(CocoaDeskPet, self).init()
             if self is None:
                 return None
-            self._claim_single_instance()
             logging.info("cocoa_desk_pet_start pid=%s", os.getpid())
             self.client = DeepSeekClient(load_api_key())
             self.last_clipboard_text = ""
@@ -1635,16 +1597,6 @@ if COCOA_AVAILABLE:
             self.pet_window = None
             self.pet_view = None
             return self
-
-        def _claim_single_instance(self):
-            if PID_PATH.exists():
-                try:
-                    previous_pid = int(PID_PATH.read_text(encoding="utf-8").strip())
-                    if previous_pid and previous_pid != os.getpid():
-                        os.kill(previous_pid, signal.SIGTERM)
-                except Exception:
-                    logging.exception("terminate_previous_instance_failed")
-            PID_PATH.write_text(str(os.getpid()), encoding="utf-8")
 
         def start(self):
             app = NSApplication.sharedApplication()
@@ -1857,7 +1809,6 @@ if COCOA_AVAILABLE:
 
 class TkDeskPet:
     def __init__(self) -> None:
-        self._claim_single_instance()
         logging.info("desk_pet_start pid=%s", os.getpid())
         self.client = DeepSeekClient(load_api_key())
         self.last_clipboard_text = ""
@@ -1966,18 +1917,6 @@ class TkDeskPet:
             outline="white",
             width=3,
         )
-
-    def _claim_single_instance(self) -> None:
-        if PID_PATH.exists():
-            try:
-                previous_pid = int(PID_PATH.read_text(encoding="utf-8").strip())
-                if previous_pid and previous_pid != os.getpid():
-                    os.kill(previous_pid, signal.SIGTERM)
-                    logging.info("terminated_previous_instance pid=%s", previous_pid)
-            except Exception:
-                logging.exception("terminate_previous_instance_failed")
-
-        PID_PATH.write_text(str(os.getpid()), encoding="utf-8")
 
     def _bind_events(self) -> None:
         self.drag_x = 0
