@@ -414,6 +414,118 @@ def is_probable_file_path_clipboard(text: str) -> bool:
     return all(is_path_line(line) for line in lines)
 
 
+_SENSITIVE_TOKEN_PATTERNS = (
+    re.compile(r"(?i)\bsk-[A-Za-z0-9_-]{12,}\b"),
+    re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{12,}(?=$|[\s,;])"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"),
+    re.compile(r"\bAKIA[A-Z0-9]{16}\b"),
+    re.compile(r"\bAIza[A-Za-z0-9_-]{30,}\b"),
+    re.compile(r"(?i)-----BEGIN(?: [A-Z]+)* PRIVATE KEY-----"),
+    re.compile(
+        r"(?i)\b(?:api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|"
+        r"password|passwd|private[_-]?key|secret|session[_-]?id|cookie)"
+        r"\s*[:=]\s*[A-Za-z0-9._~+/=-]{8,}"
+    ),
+)
+_UUID_PATTERN = re.compile(
+    r"(?i)^\{?[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-"
+    r"[89ab][0-9a-f]{3}-[0-9a-f]{12}\}?$"
+)
+_HEX_DIGEST_PATTERN = re.compile(r"(?i)^(?:0x)?[0-9a-f]{32,128}$")
+_JWT_PATTERN = re.compile(
+    r"^[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}$"
+)
+_URL_PATTERN = re.compile(r"(?i)^(?:[a-z][a-z0-9+.-]{1,20}://|www\.)\S+$")
+_EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+_SEMVER_PATTERN = re.compile(r"(?i)^v?\d+(?:\.\d+){1,3}(?:[-+][A-Za-z0-9.-]+)?$")
+_TECHNICAL_IDENTIFIER_PATTERN = re.compile(
+    r"^(?:api|sdk|http|https|json|jwt|oauth|uuid|sha|md5)"
+    r"(?:[_-][A-Za-z0-9]+|[A-Z][A-Za-z0-9]*|\d[A-Za-z0-9]*)+$"
+)
+_KEYBOARD_GIBBERISH_PATTERN = re.compile(
+    r"(?i)(?:qwerty|asdfgh|zxcvbn|poiuyt|lkjhgf|mnbvcx)"
+)
+
+
+def is_probable_sensitive_or_non_language_clipboard(text: str) -> bool:
+    """Return True for high-confidence secrets and machine-like clipboard text.
+
+    The filter is intentionally conservative: normal words, short acronyms and
+    natural sentences remain eligible for translation.
+    """
+
+    candidate = text.strip()
+    if not candidate:
+        return False
+
+    if any(pattern.search(candidate) for pattern in _SENSITIVE_TOKEN_PATTERNS):
+        return True
+
+    compact = candidate.strip("\"'` ")
+    if _URL_PATTERN.fullmatch(compact) or _EMAIL_PATTERN.fullmatch(compact):
+        return True
+    if _UUID_PATTERN.fullmatch(compact) or _HEX_DIGEST_PATTERN.fullmatch(compact):
+        return True
+    if _JWT_PATTERN.fullmatch(compact) or _SEMVER_PATTERN.fullmatch(compact):
+        return True
+
+    if re.fullmatch(r"(.)\1{7,}", compact, flags=re.DOTALL):
+        return True
+    if _KEYBOARD_GIBBERISH_PATTERN.search(compact) and not any(ch.isspace() for ch in compact):
+        return True
+
+    # Serial numbers and generated identifiers often alternate letters and
+    # digits without forming a translatable word (for example A1B2C3...).
+    if len(compact) >= 12 and (
+        re.fullmatch(r"(?:[A-Za-z]\d){6,}", compact)
+        or re.fullmatch(r"(?:\d[A-Za-z]){6,}", compact)
+    ):
+        return True
+
+    if not any(ch.isspace() for ch in compact):
+        if "_" in compact and re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", compact):
+            return True
+        if _TECHNICAL_IDENTIFIER_PATTERN.fullmatch(compact) and len(compact) >= 6:
+            return True
+        if re.fullmatch(r"[A-Za-z][A-Za-z0-9$]*(?:\.{1,2}|::|/)[A-Za-z0-9$_.:/-]+", compact):
+            return True
+
+        if len(compact) >= 16 and re.fullmatch(r"[A-Za-z0-9._~+/=-]+", compact):
+            categories = sum(
+                (
+                    any(ch.islower() for ch in compact),
+                    any(ch.isupper() for ch in compact),
+                    any(ch.isdigit() for ch in compact),
+                    any(ch in "._~+/=-" for ch in compact),
+                )
+            )
+            if categories >= 3:
+                return True
+
+        if len(compact) >= 24 and re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", compact):
+            base64_categories = sum(
+                (
+                    any(ch.islower() for ch in compact),
+                    any(ch.isupper() for ch in compact),
+                    any(ch.isdigit() for ch in compact),
+                    compact.endswith("=") or any(ch in "+/" for ch in compact),
+                )
+            )
+            if base64_categories >= 3:
+                return True
+
+        if len(compact) >= 32 and compact.isascii() and compact.isalpha():
+            return True
+
+    if len(candidate) >= 12:
+        symbols = sum(not ch.isalnum() and not ch.isspace() for ch in candidate)
+        if symbols / len(candidate) >= 0.4:
+            return True
+
+    return False
+
+
 def _load_api_key_from_env_file(env_path: Path | None = None) -> str:
     env_path = env_path or PROJECT_ROOT / ".env"
     if not env_path.exists():
@@ -1657,6 +1769,13 @@ if COCOA_AVAILABLE:
                     self.last_clipboard_text = candidate
                     logging.info("clipboard_ignored reason=file_path chars=%s", len(candidate))
                     return
+                if is_probable_sensitive_or_non_language_clipboard(candidate):
+                    self.last_clipboard_text = candidate
+                    logging.info(
+                        "clipboard_ignored reason=non_language_or_sensitive chars=%s",
+                        len(candidate),
+                    )
+                    return
                 if (
                     candidate
                     and candidate != self.last_clipboard_text
@@ -1949,6 +2068,14 @@ class TkDeskPet:
                 logging.info("clipboard_ignored reason=file_path chars=%s", len(candidate))
                 self.win.after(2000, self._poll_clipboard)
                 return
+            if is_probable_sensitive_or_non_language_clipboard(candidate):
+                self.last_clipboard_text = candidate
+                logging.info(
+                    "clipboard_ignored reason=non_language_or_sensitive chars=%s",
+                    len(candidate),
+                )
+                self.win.after(2000, self._poll_clipboard)
+                return
             if (
                 candidate
                 and candidate != self.last_clipboard_text
@@ -1972,7 +2099,11 @@ class TkDeskPet:
     def _perform_translation(self, text: str, mode: str) -> None:
         try:
             result = self.client.translate(text, mode)
-            logging.info("translation_success mode=%s text=%r", mode, result.text[:120])
+            logging.info(
+                "translation_success mode=%s chars=%s",
+                mode,
+                len(result.text),
+            )
             self._run_on_ui(self._show_bubble, result)
             self._run_on_ui(self._notify_result, result)
             self._run_on_ui(self._set_pet_state, "idle")

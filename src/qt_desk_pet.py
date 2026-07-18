@@ -60,6 +60,7 @@ try:
         detect_text_language,
         is_quick_translation_mode,
         is_probable_file_path_clipboard,
+        is_probable_sensitive_or_non_language_clipboard,
         load_api_key,
         save_api_key,
         multilingual_mode_profile,
@@ -92,6 +93,7 @@ except ImportError:  # direct launch: python src/qt_desk_pet.py
         detect_text_language,
         is_quick_translation_mode,
         is_probable_file_path_clipboard,
+        is_probable_sensitive_or_non_language_clipboard,
         load_api_key,
         save_api_key,
         multilingual_mode_profile,
@@ -1804,6 +1806,13 @@ class QtDeskPet(QObject):
             self.last_clipboard_text = candidate
             logging.info("qt_clipboard_ignored reason=file_path chars=%s", len(candidate))
             return
+        if is_probable_sensitive_or_non_language_clipboard(candidate):
+            self.last_clipboard_text = candidate
+            logging.info(
+                "qt_clipboard_ignored reason=non_language_or_sensitive chars=%s",
+                len(candidate),
+            )
+            return
         source_language = detect_text_language(candidate)
         if source_language == "unknown":
             return
@@ -2256,7 +2265,11 @@ class QtDeskPet(QObject):
         )
 
     def _translation_succeeded(self, result: TranslationResult, source_text: str) -> None:
-        logging.info("qt_translation_success mode=%s text=%r", result.mode, result.text[:120])
+        logging.info(
+            "qt_translation_success mode=%s chars=%s",
+            result.mode,
+            len(result.text),
+        )
         if not self._finish_operation(result.mode, source_text, "success"):
             return
         self._show_bubble(result)

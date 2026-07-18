@@ -15,6 +15,7 @@
 - 发布包不包含开发者或其他人的 API Key。
 - 你的 Key 保存在当前 Windows 用户的 `%APPDATA%\LanguagePet\config.env`。
 - Key 不会写入 EXE，也不会自动上传到 GitHub。
+- 程序会在调用翻译 API 前忽略高置信的 key、token、路径和机器乱码，但这只是误触保护；请勿主动复制或分享真实密钥。
 
 ## 启动失败与日志
 
@@ -24,7 +25,7 @@
 %LOCALAPPDATA%\LanguagePet\english-pet-v2.log
 ```
 
-发送日志前，请先确认其中没有不希望分享的私人文字。
+程序日志不主动记录剪贴板原文或翻译正文。发送日志前仍请先检查其中是否含有不希望分享的信息。
 
 ## Windows 安全提示
 
