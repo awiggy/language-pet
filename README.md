@@ -10,13 +10,15 @@
 - v3.2-B 多语言短文本已验收并以 `v3.2-b` 封档。
 - `v3.2` 已于 2026-07-14 完成 F01–F12 真机验收并封档：五语言设置、速读、段落按需完整翻译、多语言文章、双语难点、缓存与错误恢复均已完成。
 - `v3.2.2` Windows EXE 用户版已于 2026-07-18 完成自动化与 Windows 人工验收并封档。
-- `v3.2.3` 当前候选：在 API 调用前忽略高置信敏感串、路径与非自然机器文本，并停止在日志中记录翻译正文。
+- `v3.2.3` 已由 Windows 端完成最新版本上传：在 API 调用前忽略高置信敏感串、路径与非自然机器文本，并停止在日志中记录翻译正文。
+- `v3.2.4` 已通过 Mac 真机验收，等待 Windows 构建与同步：速读、解释、段落和完整翻译结果支持鼠标悬停暂停，移开后 3 秒关闭；未悬停继续使用原有自适应时长。
 - v2 完整记录：`docs/releases/v2.0.md`
 - v3.0 完整记录：`docs/releases/v3.0.md`
 - v3.1 完整记录：`docs/releases/v3.1.md`
 - v3.2 完整记录：`docs/releases/v3.2.md`
 - v3.2.2 构建记录：`docs/releases/v3.2.2.md`
 - v3.2.3 补丁记录：`docs/releases/v3.2.3.md`
+- v3.2.4 交互补丁记录：`docs/releases/v3.2.4.md`
 - v3 功能边界：`docs/v3-spec.md`
 - v3 实际进度：`docs/v3-progress.md`
 - v3.1 状态机：`docs/v3.1-state-spec.md`
@@ -25,7 +27,7 @@
 - v3.2 最终收口验收：`docs/v3.2-final-acceptance.md`
 - 翻译、多语言与 Chat 路线：`docs/product-direction.md`
 
-当前目标不是重做一个很大的聊天助手。V3.2.3 先降低剪贴板误触和日志泄露风险；下一功能版本再验证用户主动触发的截图 OCR 翻译。
+当前目标不是重做一个很大的聊天助手。V3.2.4 先补齐速读气泡的阅读停留控制；下一功能版本再验证用户主动触发的截图 OCR 翻译。
 
 ## 当前定位
 
@@ -97,7 +99,7 @@ python -m venv .venv
 
 ```text
 dist\LanguagePet\LanguagePet.exe
-dist\language-pet-v3.2.3-windows-x64.zip
+dist\language-pet-v3.2.4-windows-x64.zip
 ```
 
 必须发送完整 ZIP，不能只发送单独的 EXE；Qt 和 Python 运行文件位于同一发布目录中。用户无需安装 Python，首次启动会通过图形界面配置自己的 DeepSeek API key。

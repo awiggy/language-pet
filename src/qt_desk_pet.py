@@ -970,6 +970,8 @@ class BubbleWidget(QFrame):
     explain_requested = Signal()
     full_translation_requested = Signal()
     article_requested = Signal()
+    hover_entered = Signal(object)
+    hover_left = Signal(object)
 
     def __init__(
         self,
@@ -1192,6 +1194,14 @@ class BubbleWidget(QFrame):
         painter.setPen(QPen(QColor(139, 140, 252, 115), 1.25))
         painter.drawRoundedRect(card, 16, 16)
         super().paintEvent(event)
+
+    def enterEvent(self, event) -> None:
+        self.hover_entered.emit(self)
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self.hover_left.emit(self)
+        super().leaveEvent(event)
 
     @staticmethod
     def _label(text: str, color: str, size: int, bold: bool = False) -> QLabel:
@@ -2361,8 +2371,11 @@ class QtDeskPet(QObject):
         )
 
     def _show_bubble(self, result: TranslationResult) -> None:
+        self.bubble_timer.stop()
         if self.bubble is not None:
-            self.bubble.close()
+            previous_bubble = self.bubble
+            self.bubble = None
+            previous_bubble.close()
         has_source = bool(self.current_text or self.current_article_text)
         source_word_count = self.current_word_count or self.current_article_word_count
         self.bubble = BubbleWidget(
@@ -2374,6 +2387,8 @@ class QtDeskPet(QObject):
         self.bubble.explain_requested.connect(self._request_explain)
         self.bubble.full_translation_requested.connect(self._request_full_translation)
         self.bubble.article_requested.connect(self._open_article_panel)
+        self.bubble.hover_entered.connect(self._pause_reading_bubble_timeout)
+        self.bubble.hover_left.connect(self._resume_reading_bubble_timeout)
         self.bubble.adjustSize()
 
         screen = self.app.primaryScreen().availableGeometry()
@@ -2383,8 +2398,6 @@ class QtDeskPet(QObject):
         self.bubble.show()
         self.bubble.raise_()
         duration_ms = self._bubble_duration_ms(result)
-        if is_quick_translation_mode(result.mode) and self.current_text:
-            duration_ms = max(duration_ms, 6000)
         logging.info(
             "qt_bubble_duration mode=%s chars=%s duration_ms=%s",
             result.mode,
@@ -2392,6 +2405,35 @@ class QtDeskPet(QObject):
             duration_ms,
         )
         self.bubble_timer.start(duration_ms)
+
+    @staticmethod
+    def _bubble_supports_hover_hold(result: TranslationResult) -> bool:
+        return bool(
+            is_quick_translation_mode(result.mode)
+            or result.mode == "explain"
+            or result.mode == "paragraph"
+            or multilingual_mode_profile(result.mode, "paragraph")
+            or result.mode == "full"
+            or multilingual_pair_profile(result.mode, "full")
+        )
+
+    def _pause_reading_bubble_timeout(self, bubble: BubbleWidget) -> None:
+        if bubble is not self.bubble or not self._bubble_supports_hover_hold(bubble.result):
+            return
+        self.bubble_timer.stop()
+        logging.info(
+            "qt_reading_bubble_hover_enter mode=%s timeout_paused",
+            bubble.result.mode,
+        )
+
+    def _resume_reading_bubble_timeout(self, bubble: BubbleWidget) -> None:
+        if bubble is not self.bubble or not self._bubble_supports_hover_hold(bubble.result):
+            return
+        self.bubble_timer.start(3000)
+        logging.info(
+            "qt_reading_bubble_hover_leave mode=%s duration_ms=3000",
+            bubble.result.mode,
+        )
 
     def _request_explain(self) -> None:
         if self._block_stale_profile():
@@ -2554,9 +2596,11 @@ class QtDeskPet(QObject):
         return 3000 if len(result.text) <= 60 else 5000
 
     def _dismiss_bubble(self) -> None:
+        self.bubble_timer.stop()
         if self.bubble is not None:
-            self.bubble.close()
+            bubble = self.bubble
             self.bubble = None
+            bubble.close()
 
     def _notify_result(self, result: TranslationResult) -> None:
         if sys.platform != "darwin" or result.mode == "system":
