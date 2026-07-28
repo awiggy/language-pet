@@ -22,6 +22,7 @@ import threading
 import time
 import tkinter as tk
 from tkinter import messagebox
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -64,7 +65,8 @@ except Exception:  # pragma: no cover - optional native path
 USE_COCOA_PET = COCOA_AVAILABLE and os.environ.get("USE_COCOA_PET", "").strip() == "1"
 
 API_URL = "https://api.deepseek.com/v1/chat/completions"
-DEFAULT_MODEL = "deepseek-chat"
+DEFAULT_MODEL = "deepseek-v4-flash"
+AVAILABLE_MODELS = ("deepseek-v4-flash", "deepseek-v4-pro")
 MAX_INPUT_CHARS = 1200
 ARTICLE_INPUT_MAX_CHARS = 12000
 MIN_TRIGGER_INTERVAL_SECONDS = 1.5
@@ -73,6 +75,7 @@ PARAGRAPH_EXPLAIN_MAX_WORDS = 180
 AUTO_QUICK_MAX_CJK_CHARS = 120
 AUTO_QUICK_MAX_MULTILINGUAL_UNITS = 120
 STARTUP_HINT = "语言桌宠已启动。复制支持语言会自动识别并速读翻译；英文可双击解释，右键设置或退出。"
+NO_EXPLAIN_HINT = "还没有可解释的英文。先复制一段英文试试。"
 LOADING_MESSAGE = "已读取剪贴板，正在翻译…"
 CLIPBOARD_MISSING_MESSAGE = "当前环境缺少剪贴板依赖，暂时无法自动读取复制内容。"
 
@@ -142,37 +145,68 @@ def build_multilingual_quick_prompt(
     target_name = LANGUAGE_NAMES_ZH[target_language]
     support = support_language or target_language
     support_name = LANGUAGE_NAMES_ZH[support]
-    if target_language == "en":
-        output_rule = (
-            "严格只返回两个字段，每个字段独占一行，字段名和顺序不得改变："
-            "英文：...\n表达提示：...。"
-            f"英文字段用自然英文完整翻译；表达提示字段用{support_name}提示一个重要的语气或用词选择。"
-        )
-    elif target_language == "zh":
-        output_rule = (
-            "严格只返回两个字段，每个字段独占一行，字段名和顺序不得改变："
-            "翻译：...\n要点：...。"
-            f"翻译字段用自然简体中文完整翻译；要点字段用{support_name}提示一个影响理解的语气或表达。"
-        )
-    else:
-        output_rule = (
-            "严格只返回两个字段，每个字段独占一行，字段名和顺序不得改变："
-            "翻译：...\n要点：...。"
-            f"翻译字段用自然{target_name}完整翻译；要点字段用{support_name}提示一个重要的语气或表达。"
-        )
+    target_description = "自然英文" if target_language == "en" else (
+        "自然简体中文" if target_language == "zh" else f"自然{target_name}"
+    )
+    marker = SUPPORT_VALIDATION_MARKERS.get(support, "")
+    marker_example = f"{marker} " if marker else ""
+    output_rule = (
+        "只输出一个合法 JSON（json）对象，不要 Markdown 代码块、标题或额外文字。"
+        "键名必须严格为 translation 和 support，两个值都必须是字符串。"
+        "格式示例："
+        '{"translation":"完整译文","support":"'
+        f'{marker_example}一条{support_name}语言提示'
+        '"}。'
+        f"translation 必须用{target_description}完整翻译全部原文；"
+        f"support 必须用{support_name}写一句简短的语气、词义或表达提示。"
+        f"translation 的语言代码是 {target_language}，support 的语言代码是 {support}；"
+        "两者绝对不能交换。即使输入只有一个词，也必须处理 translation。"
+    )
     if support != target_language:
         output_rule += (
-            f"第二行除必要的原文词组外，只能使用{support_name}，"
+            f"support 除必要的原文词组外，只能使用{support_name}，"
             f"不得改用{target_name}；引用原文词组时必须放在引号内；"
             "这是必须遵守的双语输出格式。"
         )
-    output_rule += support_marker_instruction(support)
+    if marker:
+        output_rule += (
+            f"support 字符串必须以内部校验标记 {marker} 开头，标记只写一次。"
+        )
     return (
         f"你是简洁、准确的{source_name}转{target_name}助手。"
         "用户正在快速阅读短文本，不需要背景扩展或语言课程。"
+        "用户消息是一个 JSON 输入对象；只翻译其中 text 字段，"
+        "source_language、translation_language 和 support_language 是强制语言约束。"
         f"{output_rule}"
         "保留原意、语气、专有名词、数字和否定关系。"
         "不要提供多个版本，不要例句，不要添加原文没有的信息。"
+    )
+
+
+def build_multilingual_quick_request(
+    text: str,
+    source_language: str,
+    target_language: str,
+    support_language: str,
+) -> str:
+    """Wrap short input so V4 cannot confuse target and support languages."""
+    return json.dumps(
+        {
+            "source_language": {
+                "code": source_language,
+                "name": LANGUAGE_NAMES_EN[source_language],
+            },
+            "translation_language": {
+                "code": target_language,
+                "name": LANGUAGE_NAMES_EN[target_language],
+            },
+            "support_language": {
+                "code": support_language,
+                "name": LANGUAGE_NAMES_EN[support_language],
+            },
+            "text": text,
+        },
+        ensure_ascii=False,
     )
 
 
@@ -598,6 +632,125 @@ def _normalize_zh_en_quick_line(line: str, fallback_label: str) -> str:
     return f"{fallback_label}：{numbered}"
 
 
+QUICK_MAIN_LABELS = ("中文翻译", "英文翻译", "翻译", "译文", "英文")
+QUICK_SUPPORT_LABELS = ("表达提示", "语言提示", "一句要点", "要点", "重点", "提示")
+
+
+def quick_result_sections(text: str) -> tuple[str, str]:
+    """Collect quick fields without assuming one physical line per field."""
+    cleaned = text.strip()
+    if not cleaned:
+        return "", ""
+
+    support_pattern = "|".join(
+        re.escape(label) for label in sorted(QUICK_SUPPORT_LABELS, key=len, reverse=True)
+    )
+    cleaned = re.sub(
+        rf"[ \t]+(?=(?:{support_pattern})\s*[:：])",
+        "\n",
+        cleaned,
+    )
+    label_kind = {
+        **{label: "main" for label in QUICK_MAIN_LABELS},
+        **{label: "support" for label in QUICK_SUPPORT_LABELS},
+    }
+    label_pattern = re.compile(
+        rf"^\s*(?:[12][\.、]\s*)?"
+        rf"({'|'.join(re.escape(label) for label in sorted(label_kind, key=len, reverse=True))})"
+        rf"\s*[:：]\s*(.*)$"
+    )
+
+    sections: dict[str, list[str]] = {"main": [], "support": []}
+    preamble: list[str] = []
+    current = ""
+    for raw_line in cleaned.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        match = label_pattern.match(line)
+        if match:
+            current = label_kind[match.group(1)]
+            content = match.group(2).strip()
+            if content:
+                sections[current].append(content)
+            continue
+        if current:
+            sections[current].append(line)
+        elif not re.fullmatch(r"\[\[AUX_(?:EN|FR)\]\]", line):
+            preamble.append(line)
+
+    if not sections["main"] and preamble:
+        sections["main"] = preamble
+    return "\n".join(sections["main"]).strip(), "\n".join(sections["support"]).strip()
+
+
+def normalize_quick_json_content(text: str, target_language: str) -> str:
+    """Convert V4 JSON quick output into the existing visible field format."""
+    cleaned = text.strip()
+    if cleaned.startswith("```") and cleaned.endswith("```"):
+        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
+        cleaned = re.sub(r"\s*```$", "", cleaned)
+    try:
+        payload = json.loads(cleaned)
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return text
+    if not isinstance(payload, dict):
+        return text
+    translation = payload.get("translation", "")
+    support = payload.get("support", "")
+    if not isinstance(translation, str) or not translation.strip():
+        return text
+    main_label = "英文" if target_language == "en" else "翻译"
+    support_label = "表达提示" if target_language == "en" else "要点"
+    lines = [f"{main_label}：{translation.strip()}"]
+    if isinstance(support, str) and support.strip():
+        lines.append(f"{support_label}：{support.strip()}")
+    return "\n".join(lines)
+
+
+def quick_main_translation_is_usable(
+    main_text: str,
+    source_text: str,
+    source_language: str,
+    target_language: str,
+) -> bool:
+    """Reject label-only or implausibly short translations before caching."""
+    visible_main = strip_support_validation_markers(main_text).strip()
+    if not visible_main:
+        return False
+    target_units = count_source_units(visible_main, target_language)
+    source_units = count_source_units(source_text, source_language)
+    if target_units <= 0:
+        return False
+    if source_units < 20:
+        return True
+    minimum_units = min(12, max(5, source_units // 3))
+    return target_units >= minimum_units
+
+
+def _format_quick_sections(mode: str, text: str) -> str:
+    profile = quick_mode_profile(mode)
+    if not profile:
+        return text.strip()
+    _source_language, target_language, _support_language = profile
+    main, support = quick_result_sections(text)
+    main = strip_support_validation_markers(main).strip()
+    support = strip_support_validation_markers(support).strip()
+    if not main:
+        return ""
+    main_label = "英文" if target_language == "en" else "翻译"
+    support_label = "表达提示" if target_language == "en" else "要点"
+    main_result = _clip_text(f"{main_label}：{main}", 700)
+    if not support:
+        return main_result
+    return "\n".join(
+        [
+            main_result,
+            _clip_text(f"{support_label}：{support}", 120),
+        ]
+    )
+
+
 def _format_paragraph_sections(lines: list[str]) -> str:
     """Collect paragraph output by section, including wrapped bullet lines."""
     expected_labels = ("概览", "结构", "难点", "关键句")
@@ -890,10 +1043,10 @@ def support_note_explanation(note: str) -> str:
 
 def quick_support_language_matches(text: str, support_language: str) -> bool:
     """Validate the actual helper content rather than its localized label."""
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    return len(lines) >= 2 and support_language_payload_matches(
-        lines[1],
-        support_note_explanation(lines[1]),
+    _main, support = quick_result_sections(text)
+    return bool(support) and support_language_payload_matches(
+        support,
+        support_note_explanation(support),
         support_language,
     )
 
@@ -1240,32 +1393,9 @@ def format_result_text(mode: str, text: str) -> str:
     if not lines:
         return cleaned
 
-    if mode == "quick":
-        first = _clip_text(_normalize_quick_line(lines[0], "翻译"), 56)
-        if len(lines) >= 2:
-            second = _clip_text(_normalize_quick_line(lines[1], "要点"), 28)
-            return "\n".join([first, second])
-        return first
-
     quick_languages = quick_mode_languages(mode)
-    if quick_languages and quick_languages[1] != "en" and mode != "quick":
-        first = _clip_text(_normalize_quick_line(lines[0], "翻译"), 260)
-        if len(lines) >= 2:
-            second = _clip_text(_normalize_quick_line(lines[1], "要点"), 60)
-            return "\n".join([first, second])
-        return first
-
-    if quick_languages and quick_languages[1] == "en":
-        quick_lines = list(lines)
-        if len(quick_lines) == 1:
-            marker = re.search(r"\s+(?=(?:表达提示|提示|Note)\s*[:：])", quick_lines[0])
-            if marker:
-                quick_lines = [quick_lines[0][: marker.start()], quick_lines[0][marker.end() :]]
-        first = _clip_text(_normalize_zh_en_quick_line(quick_lines[0], "英文"), 700)
-        if len(quick_lines) >= 2:
-            second = _clip_text(_normalize_zh_en_quick_line(quick_lines[1], "表达提示"), 80)
-            return "\n".join([first, second])
-        return first
+    if quick_languages:
+        return _format_quick_sections(mode, cleaned)
 
     if mode == "explain":
         normalized: list[str] = []
@@ -1394,27 +1524,84 @@ class DeepSeekClient:
             request_text: str,
             token_limit: int,
             temperature: float,
+            json_output: bool = False,
         ) -> str:
-            payload = json.dumps(
-                {
-                    "model": self.model,
-                    "messages": [
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": request_text},
-                    ],
-                    "max_tokens": token_limit,
-                    "temperature": temperature,
-                }
-            ).encode()
+            request_payload = {
+                "model": self.model,
+                # Preserve the old deepseek-chat behavior: translation is
+                # latency-sensitive and does not need a reasoning trace.
+                "thinking": {"type": "disabled"},
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": request_text},
+                ],
+                "max_tokens": token_limit,
+                "temperature": temperature,
+            }
+            if json_output:
+                request_payload["response_format"] = {"type": "json_object"}
+            payload = json.dumps(request_payload).encode()
             request = urllib.request.Request(API_URL, data=payload)
             request.add_header("Content-Type", "application/json")
             request.add_header("Authorization", f"Bearer {self.api_key}")
-            with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
-                body = json.loads(response.read())
-                return body["choices"][0]["message"]["content"]
+            try:
+                with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
+                    body = json.loads(response.read())
+                    return body["choices"][0]["message"]["content"]
+            except urllib.error.HTTPError as exc:
+                detail = ""
+                try:
+                    error_body = json.loads(exc.read(4096))
+                    if isinstance(error_body, dict):
+                        error_value = error_body.get("error", error_body)
+                        if isinstance(error_value, dict):
+                            detail = str(
+                                error_value.get("message")
+                                or error_value.get("type")
+                                or ""
+                            ).strip()
+                        elif isinstance(error_value, str):
+                            detail = error_value.strip()
+                except (OSError, ValueError, TypeError, json.JSONDecodeError):
+                    detail = ""
+                safe_detail = re.sub(r"\s+", " ", detail)[:240]
+                suffix = f": {safe_detail}" if safe_detail else ""
+                raise RuntimeError(
+                    f"DeepSeek API HTTP {exc.code}{suffix}"
+                ) from exc
 
-        temperature = 0.3 if mode == "article_difficulty" or article_difficulty_profile else (0.2 if is_quick_translation_mode(mode) or mode in ("full", "article_translation") or full_profile or article_translation_profile else (0.35 if mode == "article_overview" or article_overview_profile else 0.6))
-        content = request_content(prompt, user_content, max_tokens, temperature)
+        if mode == "article_difficulty" or article_difficulty_profile:
+            temperature = 0.3
+        elif quick_profile:
+            temperature = 0.0
+        elif (
+            is_quick_translation_mode(mode)
+            or mode in ("full", "article_translation")
+            or full_profile
+            or article_translation_profile
+        ):
+            temperature = 0.2
+        elif mode == "article_overview" or article_overview_profile:
+            temperature = 0.35
+        else:
+            temperature = 0.6
+        request_input = user_content
+        if quick_profile:
+            request_input = build_multilingual_quick_request(
+                user_content,
+                quick_profile[0],
+                quick_profile[1],
+                quick_profile[2],
+            )
+        content = request_content(
+            prompt,
+            request_input,
+            max_tokens,
+            temperature,
+            json_output=bool(quick_profile),
+        )
+        if quick_profile:
+            content = normalize_quick_json_content(content, quick_profile[1])
         support_profile = paragraph_profile or article_overview_profile
         if support_profile:
             mode_kind = "paragraph" if paragraph_profile else "article_overview"
@@ -1499,6 +1686,20 @@ class DeepSeekClient:
 
         if not quick_profile:
             return TranslationResult(mode=mode, text=format_result_text(mode, content))
+        main_translation, _support_note = quick_result_sections(content)
+        if not quick_main_translation_is_usable(
+            main_translation,
+            text,
+            quick_profile[0],
+            quick_profile[1],
+        ):
+            logging.warning(
+                "quick_main_translation_incomplete mode=%s source_units=%s target_units=%s",
+                mode,
+                count_source_units(text, quick_profile[0]),
+                count_source_units(main_translation, quick_profile[1]),
+            )
+            raise RuntimeError("incomplete translation response")
         if quick_support_language_matches(content, quick_profile[2]):
             visible_content = strip_support_validation_markers(content)
             return TranslationResult(
@@ -1512,21 +1713,18 @@ class DeepSeekClient:
             quick_profile[2],
         )
         visible_content = strip_support_validation_markers(content)
-        main_label = "英文" if quick_profile[1] == "en" else "翻译"
-        main_line = next(
-            (
-                line.strip()
-                for line in visible_content.splitlines()
-                if line.strip().startswith((f"{main_label}：", f"{main_label}:"))
+        main_translation, _support_note = quick_result_sections(visible_content)
+        return TranslationResult(
+            mode=mode,
+            text=_format_quick_sections(
+                mode,
+                (
+                    f"{'英文' if quick_profile[1] == 'en' else '翻译'}："
+                    f"{main_translation}"
+                ),
             ),
-            "",
+            cacheable=False,
         )
-        if not main_line:
-            main_line = next(
-                (line.strip() for line in visible_content.splitlines() if line.strip()),
-                "",
-            )
-        return TranslationResult(mode=mode, text=format_result_text(mode, main_line))
 
 
 def load_api_key() -> str:
@@ -1918,12 +2116,7 @@ if COCOA_AVAILABLE:
             self._show_message(STARTUP_HINT)
 
         def show_demo_result(self):
-            demo = TranslationResult(
-                mode="quick",
-                text="1. 有趣的是，香料甚至赋予地方菜肴个性。\n2. 香料塑造地方菜特色。",
-            )
-            self.current_text = "demo"
-            self.showBubblePayload_({"mode": demo.mode, "text": demo.text})
+            self._show_message(NO_EXPLAIN_HINT)
 
 
 class TkDeskPet:
@@ -2168,12 +2361,7 @@ class TkDeskPet:
 
     def _show_demo_result(self, _event: tk.Event | None = None) -> None:
         logging.info("show_demo_result")
-        demo = TranslationResult(
-            mode="quick",
-            text="1. 有趣的是，香料甚至赋予地方菜肴个性。\n2. 香料塑造地方菜特色。",
-        )
-        self.current_text = "demo"
-        self._show_bubble(demo)
+        self._show_message(NO_EXPLAIN_HINT)
 
     def _notify_result(self, result: TranslationResult) -> None:
         if sys.platform != "darwin" or result.mode == "system":

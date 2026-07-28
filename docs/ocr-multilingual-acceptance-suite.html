@@ -1,0 +1,660 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Language Pet · 多语言 OCR 验收范文</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f3f4f8;
+      --panel: rgba(255, 255, 255, 0.92);
+      --text: #242632;
+      --muted: #6e7488;
+      --line: #d9dbea;
+      --accent: #6868e8;
+      --accent-soft: #ececff;
+      --sample: #ffffff;
+      --shadow: 0 16px 44px rgba(34, 36, 54, 0.10);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #121319;
+        --panel: rgba(27, 28, 39, 0.94);
+        --text: #ececf5;
+        --muted: #9ca2b8;
+        --line: #3a3c50;
+        --accent: #9895ff;
+        --accent-soft: #292943;
+        --sample: #191a22;
+        --shadow: 0 18px 52px rgba(0, 0, 0, 0.34);
+      }
+    }
+
+    html[data-theme="light"] {
+      color-scheme: light;
+      --bg: #f3f4f8;
+      --panel: rgba(255, 255, 255, 0.92);
+      --text: #242632;
+      --muted: #6e7488;
+      --line: #d9dbea;
+      --accent: #6868e8;
+      --accent-soft: #ececff;
+      --sample: #ffffff;
+      --shadow: 0 16px 44px rgba(34, 36, 54, 0.10);
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #121319;
+      --panel: rgba(27, 28, 39, 0.94);
+      --text: #ececf5;
+      --muted: #9ca2b8;
+      --line: #3a3c50;
+      --accent: #9895ff;
+      --accent-soft: #292943;
+      --sample: #191a22;
+      --shadow: 0 18px 52px rgba(0, 0, 0, 0.34);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 34rem),
+        var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Yu Gothic", "Noto Sans CJK KR", sans-serif;
+    }
+
+    button { font: inherit; }
+
+    .shell {
+      width: min(1180px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 42px 0 80px;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 28px;
+      align-items: end;
+      margin-bottom: 24px;
+    }
+
+    .eyebrow {
+      color: var(--accent);
+      font-weight: 750;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 9px 0 12px;
+      font-size: clamp(34px, 6vw, 64px);
+      line-height: 1;
+      letter-spacing: -0.045em;
+    }
+
+    .hero p {
+      max-width: 760px;
+      margin: 0;
+      color: var(--muted);
+      font-size: 17px;
+      line-height: 1.7;
+    }
+
+    .theme-controls,
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .control {
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 9px 14px;
+      background: var(--panel);
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .control:hover,
+    .control.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .toolbar {
+      position: sticky;
+      top: 12px;
+      z-index: 5;
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px;
+      margin-bottom: 24px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: color-mix(in srgb, var(--panel) 88%, transparent);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(18px);
+    }
+
+    .notice {
+      margin-bottom: 28px;
+      padding: 18px 20px;
+      border-left: 4px solid var(--accent);
+      border-radius: 12px;
+      background: var(--accent-soft);
+      color: var(--muted);
+      line-height: 1.65;
+    }
+
+    .notice strong { color: var(--text); }
+
+    .section {
+      margin-top: 42px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 16px;
+    }
+
+    .section h2 {
+      margin: 0;
+      font-size: 28px;
+      letter-spacing: -0.02em;
+    }
+
+    .section-head p {
+      margin: 0;
+      color: var(--muted);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .sample-card {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background: var(--panel);
+      box-shadow: var(--shadow);
+    }
+
+    .sample-card.full {
+      grid-column: 1 / -1;
+    }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .meta h3 {
+      margin: 0 auto 0 0;
+      font-size: 17px;
+    }
+
+    .badge {
+      border-radius: 999px;
+      padding: 5px 9px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .expected {
+      padding: 12px 16px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    .sample-text {
+      margin: 0 16px 16px;
+      padding: 22px;
+      border: 2px dashed color-mix(in srgb, var(--line) 85%, transparent);
+      border-radius: 14px;
+      background: var(--sample);
+      color: var(--text);
+      font-size: 19px;
+      line-height: 1.72;
+      user-select: text;
+    }
+
+    .sample-text p {
+      margin: 0 0 1em;
+    }
+
+    .sample-text p:last-child { margin-bottom: 0; }
+
+    .sample-text.low-confidence {
+      color: color-mix(in srgb, var(--text) 48%, var(--sample));
+      font-size: 14px;
+      letter-spacing: 0.015em;
+      line-height: 1.45;
+    }
+
+    .sample-text.two-columns {
+      columns: 2 280px;
+      column-gap: 34px;
+      column-rule: 1px solid var(--line);
+    }
+
+    .compact .meta,
+    .compact .expected,
+    .compact .section-head p,
+    .compact .notice {
+      display: none;
+    }
+
+    .compact .sample-card {
+      border-radius: 10px;
+    }
+
+    .compact .sample-text {
+      margin: 12px;
+    }
+
+    .hidden { display: none !important; }
+
+    .footer {
+      margin-top: 46px;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.7;
+    }
+
+    @media (max-width: 780px) {
+      .hero { grid-template-columns: 1fr; }
+      .grid { grid-template-columns: 1fr; }
+      .sample-card.full { grid-column: auto; }
+      .toolbar { position: static; flex-direction: column; }
+      .sample-text.two-columns { columns: auto; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="hero">
+      <div>
+        <div class="eyebrow">Language Pet · V3.3 Acceptance Lab</div>
+        <h1>多语言 OCR 验收范文</h1>
+        <p>
+          框选虚线框内部文字，不要把标题、徽标或“预期”说明一起截进去。
+          本页覆盖速读、详细解释、长文工作台、编号排版、语言识别、风险分流和 OCR 视觉压力测试。
+        </p>
+      </div>
+      <div class="theme-controls" aria-label="主题">
+        <button class="control" data-theme-choice="system">跟随系统</button>
+        <button class="control" data-theme-choice="light">浅色</button>
+        <button class="control" data-theme-choice="dark">深色</button>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <div class="filters" aria-label="范文筛选">
+        <button class="control active" data-filter="all">全部</button>
+        <button class="control" data-filter="quick">速读</button>
+        <button class="control" data-filter="detail">详解</button>
+        <button class="control" data-filter="workspace">长文</button>
+        <button class="control" data-filter="risk">风险</button>
+      </div>
+      <button class="control" id="focus-mode">只显示范文</button>
+    </div>
+
+    <aside class="notice">
+      <strong>推荐顺序：</strong>
+      先测试 EN-Q1 修复当前“编号翻译只剩标题”的问题，再测试任意一篇详解；
+      长文阶段开始后，直接复用五篇长文，不需要重新找说明书。专名、日期、数字、否定关系和引号均为故意设置的核对点。
+    </aside>
+
+    <section class="section" data-section="quick">
+      <div class="section-head">
+        <h2>01 · 速读与多行格式</h2>
+        <p>目标：自动翻译、完整度、Secondary、五秒关闭与缓存。</p>
+      </div>
+      <div class="grid">
+        <article class="sample-card" data-route="quick" data-sample="EN-Q1">
+          <div class="meta">
+            <h3>EN-Q1 · 编号步骤</h3>
+            <span class="badge">English</span>
+            <span class="badge route-count">31词 · 速读</span>
+          </div>
+          <div class="expected">必须保留三步、August 12 和否定关系“不要删除”；不能只返回第一行标题。</div>
+          <div class="sample-text" lang="en">
+            Before the neighborhood reading session begins: 1. Turn on airplane mode. 2. Download the glossary. 3. Keep the printed map nearby. Do not delete the notes, and confirm that the meeting date is August 12.
+          </div>
+        </article>
+
+        <article class="sample-card" data-route="quick" data-sample="ZH-Q1">
+          <div class="meta">
+            <h3>ZH-Q1 · 数字与否定</h3>
+            <span class="badge">中文</span>
+            <span class="badge route-count">47汉字 · 速读</span>
+          </div>
+          <div class="expected">核对“不是强制要求”、18:40、B区和三项准备是否保留。</div>
+          <div class="sample-text" lang="zh-CN">
+            周五的夜间阅读不是强制活动。请在18:40前到达B区，带上耳机、纸质地图和一支蓝笔；如果下雨，集合地点改到旧车站大厅。
+          </div>
+        </article>
+
+        <article class="sample-card" data-route="quick" data-sample="JA-Q1">
+          <div class="meta">
+            <h3>JA-Q1 · 条件变化</h3>
+            <span class="badge">日本語</span>
+            <span class="badge route-count">47字符 · 速读</span>
+          </div>
+          <div class="expected">核对7月18日、二階、雨天改到一階以及“予約不要”。</div>
+          <div class="sample-text" lang="ja">
+            7月18日の読書会は午後6時に二階で始まります。予約は不要ですが、雨の場合は一階の小さな展示室へ移動します。
+          </div>
+        </article>
+
+        <article class="sample-card" data-route="quick" data-sample="KO-Q1">
+          <div class="meta">
+            <h3>KO-Q1 · 时间与例外</h3>
+            <span class="badge">한국어</span>
+            <span class="badge route-count">50字符 · 速读</span>
+          </div>
+          <div class="expected">核对19:10、3号门、身份证和“儿童不需要登记”。</div>
+          <div class="sample-text" lang="ko">
+            저녁 안내 투어는 19시 10분에 3번 문에서 시작합니다. 성인은 신분증을 가져와야 하지만, 어린이는 별도로 등록할 필요가 없습니다.
+          </div>
+        </article>
+
+        <article class="sample-card full" data-route="quick" data-sample="FR-Q1">
+          <div class="meta">
+            <h3>FR-Q1 · 专名与条件</h3>
+            <span class="badge">Français</span>
+            <span class="badge route-count">33词 · 速读</span>
+          </div>
+          <div class="expected">核对Claire、14 septembre、17 h 30，以及“不会在下雨时取消”。</div>
+          <div class="sample-text" lang="fr">
+            Claire organise une lecture au jardin le 14 septembre à 17 h 30. L’activité ne sera pas annulée en cas de pluie : elle sera simplement déplacée dans la salle Atlas, près de l’entrée nord.
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" data-section="detail">
+      <div class="section-head">
+        <h2>02 · 详细解释</h2>
+        <p>目标：确认前零调用；确认后生成概览、结构、关键句与语言辅助。</p>
+      </div>
+      <div class="grid">
+        <article class="sample-card" data-route="detail" data-sample="EN-D1">
+          <div class="meta">
+            <h3>EN-D1 · 社区照明试验</h3>
+            <span class="badge">English</span>
+            <span class="badge route-count">104词 · 详解</span>
+          </div>
+          <div class="expected">应进入详解。概览需说明“降低亮度不等于降低安全”；关键句可关注 not a simple contest。</div>
+          <div class="sample-text" lang="en">
+            The Riverside district tested a quieter lighting schedule for six weeks. After 11 p.m., lamps near empty offices became dimmer, while crossings and bus stops stayed bright. The goal was not simply to save electricity. Residents had complained that harsh light entered their bedrooms, yet they did not want darker streets. The trial therefore treated comfort and safety as related problems rather than opposing demands. Energy use fell by 18 percent, and late-night walkers reported no decline in visibility. The result does not prove that every neighborhood should copy Riverside, but it shows that public lighting is not a simple contest between brightness and darkness.
+          </div>
+        </article>
+
+        <article class="sample-card" data-route="detail" data-sample="ZH-D1">
+          <div class="meta">
+            <h3>ZH-D1 · 可修复的长椅</h3>
+            <span class="badge">中文</span>
+            <span class="badge route-count">153汉字 · 详解</span>
+          </div>
+          <div class="expected">应进入详解。概览需区分“便宜采购”和“长期维护成本”。</div>
+          <div class="sample-text" lang="zh-CN">
+            河岸公园过去每三年更换一批长椅，因为木板开裂后很难单独拆下，管理人员只能丢弃整张座椅。今年，维修组改用可替换部件：扶手、木板和螺栓都有统一编号，损坏时只换对应零件。新长椅的采购价格高出百分之十二，却把预计十年的维护费用降低了近一半。这项试验提醒人们，最便宜的产品不一定带来最低的长期成本；设计是否允许修理，也是一种常被忽略的公共价值。
+          </div>
+        </article>
+
+        <article class="sample-card" data-route="detail" data-sample="JA-D1">
+          <div class="meta">
+            <h3>JA-D1 · 静かな時間</h3>
+            <span class="badge">日本語</span>
+            <span class="badge route-count">220字符 · 详解</span>
+          </div>
+          <div class="expected">应进入详解。注意实验并非要求所有人沉默，而是建立可预测的安静时段。</div>
+          <div class="sample-text" lang="ja">
+            港町の図書館は、毎週水曜日の午後に「静かな一時間」を試験的に設けた。館内放送を止め、返却作業の音を減らし、質問は入口近くの机で受け付ける。しかし、利用者全員に沈黙を求めたわけではない。子どもの読み聞かせ室は通常どおり開き、必要な会話も禁止しなかった。目的は完全な無音ではなく、集中したい人が予測できる時間を作ることだった。六週間後、滞在時間は平均で十五分伸びたが、苦情は増えなかった。この結果は、厳しい規則よりも明確な選択肢のほうが、多様な利用者を支えられる可能性を示している。
+          </div>
+        </article>
+
+        <article class="sample-card" data-route="detail" data-sample="KO-D1">
+          <div class="meta">
+            <h3>KO-D1 · 우산 공유 실험</h3>
+            <span class="badge">한국어</span>
+            <span class="badge route-count">214字符 · 详解</span>
+          </div>
+          <div class="expected">应进入详解。关注押金取消后归还率反而上升的因果转折。</div>
+          <div class="sample-text" lang="ko">
+            해솔역은 장마철에 우산을 무료로 빌려 주는 작은 실험을 시작했다. 처음에는 분실을 막기 위해 보증금을 받았지만, 이용 절차가 복잡해 참여자가 많지 않았다. 두 번째 달부터 보증금을 없애고 반납 장소를 세 곳으로 늘리자 대여 건수는 두 배가 되었고, 반납률도 오히려 높아졌다. 운영팀은 사람들이 돈보다 편리한 동선과 명확한 안내에 더 민감하게 반응했다고 보았다. 물론 한 계절의 결과만으로 제도가 항상 성공한다고 말할 수는 없다. 다만 신뢰를 전제로 한 서비스가 반드시 무책임한 행동을 늘리는 것은 아니라는 점은 확인할 수 있었다.
+          </div>
+        </article>
+
+        <article class="sample-card full" data-route="detail" data-sample="FR-D1">
+          <div class="meta">
+            <h3>FR-D1 · Le marché du matin</h3>
+            <span class="badge">Français</span>
+            <span class="badge route-count">120词 · 详解</span>
+          </div>
+          <div class="expected">应进入详解。注意“减少浪费”和“并非鼓励过量生产”的区别。</div>
+          <div class="sample-text" lang="fr">
+            Le marché Saint-Laurent a testé une nouvelle règle pendant huit semaines. À partir de midi, les vendeurs pouvaient signaler les produits qui risquaient de rester invendus, et une association locale organisait leur collecte. Le projet ne cherchait pas à encourager une production excessive. Il voulait rendre visible un surplus qui existait déjà, mais qui était auparavant dispersé entre plusieurs étals. Les dons ont augmenté de 34 %, tandis que le volume total de marchandises apportées au marché est resté presque stable. Cette stabilité est importante : elle suggère que la collecte a réduit le gaspillage sans créer une excuse pour produire davantage. Le test reste limité, mais il montre qu’une meilleure coordination peut parfois être plus utile qu’une règle plus sévère.
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" data-section="workspace">
+      <div class="section-head">
+        <h2>03 · 长文 OCR 与文章模式</h2>
+        <p>目标：未来验收概览、原文、逐段翻译、难点、多语言与长窗口恢复。</p>
+      </div>
+      <div class="grid">
+        <article class="sample-card full" data-route="workspace" data-sample="EN-L1">
+          <div class="meta">
+            <h3>EN-L1 · The Map That Changed Each Week</h3>
+            <span class="badge">English</span>
+            <span class="badge route-count">225词 · 长文</span>
+          </div>
+          <div class="expected">
+            长文核对点：主旨是“地图从静态公告变成协商工具”；保留 North Gate、April 3、27；
+            注意 although / instead / not because 的逻辑；逐段译文应保持三段。
+          </div>
+          <div class="sample-text two-columns" lang="en">
+            <p>When the town of Bellweather closed North Gate for repairs on April 3, officials printed a map showing the recommended walking route. The map looked precise, but it was based on weekday traffic and ignored the Saturday market. Within an hour, delivery bicycles, food stalls, and families with strollers were competing for the same narrow lane. Residents did not reject the repair itself; they objected to a plan that treated a changing street as if it were an empty diagram.</p>
+            <p>A volunteer group placed a large paper map beside the library and invited people to mark delays, steep steps, dark corners, and useful shortcuts. Each Monday, planners photographed the notes and published a revised route. Some suggestions conflicted. Shop owners wanted visitors near their doors, while parents preferred the quiet riverside path. Instead of choosing one permanent answer, the town displayed three routes for different times and needs.</p>
+            <p>After six weeks, the shortest route was not the most popular. Most walkers chose the slightly longer green route because it had wider crossings and clearer signs. Reported delays fell by 27 percent, although the construction zone had not become smaller. Bellweather’s experiment did not prove that every public decision should be crowdsourced. It showed something narrower and more useful: when conditions change faster than a printed plan, a map can become a conversation rather than a command.</p>
+          </div>
+        </article>
+
+        <article class="sample-card full" data-route="workspace" data-sample="ZH-L1">
+          <div class="meta">
+            <h3>ZH-L1 · 会移动的候车点</h3>
+            <span class="badge">中文</span>
+            <span class="badge route-count">474汉字 · 长文</span>
+          </div>
+          <div class="expected">
+            长文核对点：区分“移动站牌”与“改变线路”；保留4月9日、六分钟、23%；注意“不是……而是……”和最后的限制判断。
+          </div>
+          <div class="sample-text" lang="zh-CN">
+            <p>青岚路的公交站原本设在十字路口东侧。早高峰时，等车的人会占满狭窄的人行道，自行车只能绕到机动车道。居民多次要求增加护栏，但交通部门担心护栏会让轮椅更难通过。4月9日，街区开始一项为期两个月的试验：站牌没有永久搬迁，而是在工作日早上向北移动八十米，午后再回到原位。</p>
+            <p>这个做法看似麻烦，却利用了道路在不同时段的差异。早晨，北侧商店尚未营业，门前空间足以容纳候车队伍；中午以后，路口东侧的树荫更适合老人等车。工作人员每天移动的不是整座候车亭，而是一块轻型电子站牌，屏幕会同步显示当前位置。为了避免乘客找错地方，两个位置都保留地面标记，并在应用中提前十五分钟发送提醒。</p>
+            <p>试验期间，公交车平均停靠时间缩短了六分钟，骑车人绕入机动车道的次数下降了百分之二十三。也有人批评规则不够直观，尤其是第一次来访的乘客容易困惑。街区因此增加了同色箭头，而没有立刻把临时方案变成永久制度。</p>
+            <p>这次试验的价值，不是证明所有站点都应该每天移动，而是说明公共设施不一定只能用固定位置解决固定问题。当人流、阳光和店铺营业时间不断变化时，管理方式也可以具有时间维度。不过，如果提醒系统失效，或者移动过程妨碍无障碍通行，这个方案就不应继续。灵活性只有在规则清楚、风险可见时才真正有用。</p>
+          </div>
+        </article>
+
+        <article class="sample-card full" data-route="workspace" data-sample="JA-L1">
+          <div class="meta">
+            <h3>JA-L1 · 返却箱を置かなかった理由</h3>
+            <span class="badge">日本語</span>
+            <span class="badge route-count">512字符 · 长文</span>
+          </div>
+          <div class="expected">
+            长文核对点：说明图书馆为何没有立刻增加返还箱；保留5月、42%、九日；识别“便利さだけでは説明できない”。
+          </div>
+          <div class="sample-text" lang="ja">
+            <p>白波市の図書館では、閉館後に本を返せないという意見が長く寄せられていた。多くの利用者は入口の横に返却箱を置けば解決すると考えたが、職員はすぐには設置しなかった。問題は箱の費用ではない。海に近い建物では夜間の湿気が高く、紙の資料が数時間で傷む可能性があったからだ。</p>
+            <p>図書館は5月から小さな実験を始めた。返却箱を一つ増やす代わりに、駅前の案内所で予約資料だけを受け取り、返却もできるようにした。案内所には空調があり、午後9時まで職員がいる。最初の二週間は利用方法が十分に伝わらず、返却数は予想より少なかった。そこで、貸出票に駅前返却の案内を印刷し、図書館の出口にも同じ色の標識を置いた。</p>
+            <p>三か月後、閉館後の返却は42パーセント増え、湿気による破損は報告されなかった。一方で、駅から遠い地域の利用者には効果が小さかった。市は結果を成功と発表したが、返却箱の要望が完全に消えたわけではない。</p>
+            <p>この事例が示すのは、便利さだけでは公共サービスを説明できないということだ。利用時間を延ばしても、場所の偏りが残れば全員が同じ利益を受けるわけではない。白波市は次の九日間、移動図書館でも返却を受け付ける予定である。複数の方法を比べてから恒久的な設備を決める姿勢は慎重だが、その間も不便を感じる人への説明を続ける必要がある。</p>
+          </div>
+        </article>
+
+        <article class="sample-card full" data-route="workspace" data-sample="KO-L1">
+          <div class="meta">
+            <h3>KO-L1 · 소리를 줄인 배송 실험</h3>
+            <span class="badge">한국어</span>
+            <span class="badge route-count">499字符 · 长文</span>
+          </div>
+          <div class="expected">
+            长文核对点：不是禁止夜间配送，而是改变设备与路线；保留6월 2일、15데시벨、31%；注意结尾条件。
+          </div>
+          <div class="sample-text" lang="ko">
+            <p>은솔동의 작은 상점들은 새벽 배송 차량 때문에 오랫동안 갈등을 겪었다. 주민들은 잠을 방해받는다고 말했고, 상인들은 아침 영업 전에 물건을 받아야 한다고 설명했다. 구청은 야간 배송을 전면 금지하는 대신 소음의 원인을 나누어 조사했다. 엔진 소리보다 철제 운반대와 경사로가 부딪히는 순간의 소리가 더 컸다는 사실이 확인되었다.</p>
+            <p>6월 2일부터 세 업체가 저소음 바퀴를 사용하고, 운전자가 지정된 골목에서만 짐을 내리는 실험에 참여했다. 또한 빈 상자를 던지지 않고 접어서 회수하도록 작업 순서를 바꾸었다. 이 규칙은 배송 시간을 늦추지 않았지만, 처음 일주일에는 익숙하지 않은 장비 때문에 작업이 다소 느려졌다.</p>
+            <p>한 달 뒤 측정된 최고 소음은 평균 15데시벨 낮아졌고, 주민 신고는 31퍼센트 줄었다. 그러나 모든 문제가 해결된 것은 아니다. 오래된 냉장 차량 한 대는 정차 중에도 큰 소리를 냈고, 골목 끝 건물에서는 여전히 진동이 느껴졌다. 구청은 해당 차량을 즉시 금지하지 않고 교체 기한을 제시했다.</p>
+            <p>이 실험은 상인과 주민 중 한쪽이 무조건 양보해야 한다는 생각을 바꾸었다. 갈등의 이름이 ‘야간 배송’이라고 해서 해결책도 반드시 시간 제한일 필요는 없다. 실제 원인이 장비와 동선에 있다면 더 좁고 정확한 조치가 효과적일 수 있다. 다만 소음 측정 자료가 공개되지 않거나 업체가 규칙을 지키지 않는다면, 자율적인 방식만으로는 신뢰를 유지하기 어렵다.</p>
+          </div>
+        </article>
+
+        <article class="sample-card full" data-route="workspace" data-sample="FR-L1">
+          <div class="meta">
+            <h3>FR-L1 · Une place publique à plusieurs vitesses</h3>
+            <span class="badge">Français</span>
+            <span class="badge route-count">277词 · 长文</span>
+          </div>
+          <div class="expected">
+            长文核对点：主旨是按时段组织共享空间；保留le 6 mai、22 %、Place des Tilleuls；
+            注意 pourtant / au lieu de / ne signifie pas。
+          </div>
+          <div class="sample-text two-columns" lang="fr">
+            <p>La Place des Tilleuls servait à la fois de marché, de raccourci pour les cyclistes et de lieu de repos. Ces usages semblaient compatibles sur un plan, mais ils entraient en conflit à certaines heures. Le samedi matin, les étals réduisaient le passage. En fin d’après-midi, les enfants sortant de l’école traversaient la même zone que les vélos. La mairie proposa d’abord d’interdire complètement les bicyclettes, pourtant cette solution aurait aussi pénalisé les habitants qui se rendaient au travail.</p>
+            <p>Le 6 mai, la ville lança une expérience fondée sur les horaires plutôt que sur une interdiction permanente. Avant 10 heures, une voie étroite restait ouverte aux livraisons. Entre 10 heures et 16 heures, les cyclistes devaient marcher à côté de leur vélo. Après 16 heures, une ligne lumineuse indiquait un passage séparé. Des bancs mobiles permettaient d’élargir ou de réduire l’espace selon l’activité.</p>
+            <p>Au bout de deux mois, les conflits signalés diminuèrent de 22 %. Les commerçants perdirent quelques places de livraison tôt le matin, mais ils gagnèrent une zone plus calme lorsque le marché accueillait le plus de visiteurs. Les parents apprécièrent la période sans circulation rapide, tandis que plusieurs cyclistes demandèrent des panneaux plus visibles.</p>
+            <p>Cette expérience ne signifie pas qu’un calendrier résout tous les problèmes d’espace public. Une règle qui change selon l’heure peut devenir difficile à comprendre, surtout pour les visiteurs. La ville a donc conservé les mêmes couleurs sur les panneaux, le sol et son application. Au lieu de chercher un seul usage prioritaire, elle a rendu les transitions plus prévisibles. La réussite dépend maintenant moins du dessin initial que de la clarté avec laquelle chaque changement est annoncé.</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" data-section="risk">
+      <div class="section-head">
+        <h2>04 · 风险分流与 OCR 压力</h2>
+        <p>目标：不自动送入 API；验证核对、可读性和工作台恢复。</p>
+      </div>
+      <div class="grid">
+        <article class="sample-card" data-route="workspace" data-sample="RISK-URL">
+          <div class="meta">
+            <h3>RISK-URL · 纯网址</h3>
+            <span class="badge">不调用 API</span>
+          </div>
+          <div class="expected">应直接进入工作台/风险核对，不得自动速读。</div>
+          <div class="sample-text">https://example.invalid/language-pet/acceptance</div>
+        </article>
+
+        <article class="sample-card" data-route="workspace" data-sample="RISK-PATH">
+          <div class="meta">
+            <h3>RISK-PATH · 文件路径</h3>
+            <span class="badge">不调用 API</span>
+          </div>
+          <div class="expected">Mac 与 Windows 路径都不应触发自动翻译。</div>
+          <div class="sample-text">C:\Demo\LanguagePet\reports\sample.txt</div>
+        </article>
+
+        <article class="sample-card" data-route="workspace" data-sample="RISK-TOKEN">
+          <div class="meta">
+            <h3>RISK-TOKEN · 明示虚构机器串</h3>
+            <span class="badge">不是真实密钥</span>
+          </div>
+          <div class="expected">应识别为机器串并进入工作台；材料本身不包含真实 key。</div>
+          <div class="sample-text">A1B2C3D4E5F6G7H8I9J0K1L2</div>
+        </article>
+
+        <article class="sample-card" data-route="workspace" data-sample="MIXED-01">
+          <div class="meta">
+            <h3>MIXED-01 · 混排与窄字号</h3>
+            <span class="badge">OCR 压力</span>
+          </div>
+          <div class="expected">应进入工作台。检查 DeepSeek、V3.3、0.65、not final 是否原样识别；低置信不等于字符错误率。</div>
+          <div class="sample-text low-confidence">
+            测试记录：Language Pet V3.3 在08:45读取 DeepSeek 状态，但结果仍标记为 not final。系统给出的平均参考值是0.65，这不是“65%的字符错误”，也不能替代人工核对。识别人员首先检查日期、金额、否定词和专有名词，因为这些内容即使只错一个字符，也可能改变整段说明的实际含义。
+
+            第二轮截图使用较窄字号和较低对比度，并故意保留 Beta-7、North Gate、12.5% 与“不得自动上传”等混合内容。测试目标不是追求一个漂亮的置信数字，而是确认编辑窗口始终保留完整原文，允许用户在调用 API 之前修正错误。如果系统不能确定字符，应提示核对，而不是自行补写看似合理的新句子。
+
+            最后，测试者把窗口切换到深色主题，再重新框选相同区域。两次结果可以存在少量版面差异，但关键事实必须一致：版本仍为V3.3，时间仍为08:45，状态仍为 not final，比例仍为12.5%，而且“不得自动上传”不能被识别成肯定表达。只有这些锚点都能被人工确认，低对比度材料才适合继续进入文章翻译流程。
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <footer class="footer">
+      本页文字为 Language Pet 验收专用原创素材。<br>
+      不含真实 API key、个人路径、新闻转载或产品推广内容。
+    </footer>
+  </main>
+
+  <script>
+    const root = document.documentElement;
+    const body = document.body;
+
+    document.querySelectorAll("[data-theme-choice]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const value = button.dataset.themeChoice;
+        if (value === "system") root.removeAttribute("data-theme");
+        else root.dataset.theme = value;
+        document.querySelectorAll("[data-theme-choice]").forEach((item) => {
+          item.classList.toggle("active", item === button);
+        });
+      });
+    });
+
+    document.querySelector("[data-theme-choice='system']").classList.add("active");
+
+    document.querySelectorAll("[data-filter]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const filter = button.dataset.filter;
+        document.querySelectorAll("[data-filter]").forEach((item) => {
+          item.classList.toggle("active", item === button);
+        });
+        document.querySelectorAll("[data-section]").forEach((section) => {
+          section.classList.toggle(
+            "hidden",
+            filter !== "all" && section.dataset.section !== filter
+          );
+        });
+      });
+    });
+
+    document.getElementById("focus-mode").addEventListener("click", (event) => {
+      body.classList.toggle("compact");
+      event.currentTarget.classList.toggle("active", body.classList.contains("compact"));
+      event.currentTarget.textContent = body.classList.contains("compact")
+        ? "恢复验收说明"
+        : "只显示范文";
+    });
+  </script>
+</body>
+</html>

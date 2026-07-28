@@ -10,22 +10,32 @@
 - v3.2-B 多语言短文本已验收并以 `v3.2-b` 封档。
 - `v3.2` 已于 2026-07-14 完成 F01–F12 真机验收并封档：五语言设置、速读、段落按需完整翻译、多语言文章、双语难点、缓存与错误恢复均已完成。
 - `v3.2.2` Windows EXE 用户版已于 2026-07-18 完成自动化与 Windows 人工验收并封档。
-- `v3.2.3` 当前候选：在 API 调用前忽略高置信敏感串、路径与非自然机器文本，并停止在日志中记录翻译正文。
+- `v3.2.3` 已由 Windows 端完成最新版本上传：在 API 调用前忽略高置信敏感串、路径与非自然机器文本，并停止在日志中记录翻译正文。
+- `v3.2.4` 已通过 Mac 真机验收，等待 Windows 构建与同步：速读、解释、段落和完整翻译结果支持鼠标悬停暂停，移开后 3 秒关闭；未悬停继续使用原有自适应时长。
+- `v3.3-A` 已于 2026-07-20 完成 Mac 交互验收：新增右键“截图翻译”、跨屏框选、Esc/右键取消、截图预览和重新截图；并合并 Windows 端发现的空状态双击演示结果修复。本阶段不运行 OCR，也不调用翻译 API。
+- `v3.3-B` Mac 本地 OCR 已通过真机验收：截图后使用 macOS Vision 离线识别，结果可编辑；不安装模型库。
+- `v3.3-C.2` OCR 速读与详解 API 候选：macOS 可用 `Control + Option + O` 全局框选；OCR 后按文本规模与风险自动分流。速读自动翻译，详解必须先核对并确认；两者复用现有多语言 API、缓存和进行中任务。V4 速读采用结构化 JSON 输出，右键可在 Flash / Pro 两档模型间切换；长文工作台仍未接入 API。
 - v2 完整记录：`docs/releases/v2.0.md`
 - v3.0 完整记录：`docs/releases/v3.0.md`
 - v3.1 完整记录：`docs/releases/v3.1.md`
 - v3.2 完整记录：`docs/releases/v3.2.md`
 - v3.2.2 构建记录：`docs/releases/v3.2.2.md`
 - v3.2.3 补丁记录：`docs/releases/v3.2.3.md`
+- v3.2.4 交互补丁记录：`docs/releases/v3.2.4.md`
+- v3.3-A 截图交互记录：`docs/releases/v3.3-a.md`
+- v3.3-B 本地 OCR 记录：`docs/releases/v3.3-b.md`
+- v3.3-C 三层分流框架：`docs/releases/v3.3-c.md`
 - v3 功能边界：`docs/v3-spec.md`
 - v3 实际进度：`docs/v3-progress.md`
 - v3.1 状态机：`docs/v3.1-state-spec.md`
 - v3.2 多语言：`docs/v3.2-spec.md`
 - v3.2 逐项真机验收：`docs/v3.2-acceptance-checklist.md`
 - v3.2 最终收口验收：`docs/v3.2-final-acceptance.md`
+- v3.3 多语言 OCR 原创验收页：`docs/ocr-multilingual-acceptance-suite.html`
+- v3.3 多语言 OCR 验收清单：`docs/ocr-multilingual-acceptance-checklist.md`
 - 翻译、多语言与 Chat 路线：`docs/product-direction.md`
 
-当前目标不是重做一个很大的聊天助手。V3.2.3 先降低剪贴板误触和日志泄露风险；下一功能版本再验证用户主动触发的截图 OCR 翻译。
+当前目标不是重做一个很大的聊天助手。V3.3 以用户主动触发的截图 OCR 翻译为主线；A/B 阶段已验证截图与本地 OCR，C 阶段先验证速读、详解、长文三层交互，再接现有翻译链。
 
 ## 当前定位
 
@@ -91,13 +101,20 @@ python -m venv .venv
 
 桌宠会在语言识别和 API 请求前自动忽略文件路径，以及高置信的 key、token、URL、邮箱、UUID、哈希、版本号和机器乱码。过滤用于降低误触风险，不应被当作密码保护工具；仍不要主动复制或分享真实密钥。
 
+右键桌宠可在“翻译模型”中选择：
+
+- `快速 · DeepSeek V4 Flash`：默认选项，适合日常速读。
+- `高质量 · DeepSeek V4 Pro`：适合更重视复杂文本质量且可以接受更高调用成本时使用。
+
+选择会保存在本机。切换模型不会自动调用 API，但会隔离当前内存缓存；请重新复制或截图来生成新结果。翻译进行中不能切换，以免两个模型的异步结果混在一起。
+
 ## Windows 用户版 EXE
 
 普通用户不应再接收源码包。Windows 构建人员使用 64 位 Python 3.12 双击 `build_windows_exe.bat`，脚本会在隔离环境中安装 PyInstaller，并生成：
 
 ```text
 dist\LanguagePet\LanguagePet.exe
-dist\language-pet-v3.2.3-windows-x64.zip
+dist\language-pet-v3.2.4-windows-x64.zip
 ```
 
 必须发送完整 ZIP，不能只发送单独的 EXE；Qt 和 Python 运行文件位于同一发布目录中。用户无需安装 Python，首次启动会通过图形界面配置自己的 DeepSeek API key。

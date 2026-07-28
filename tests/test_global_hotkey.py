@@ -1,0 +1,28 @@
+import sys
+import unittest
+
+from src.global_hotkey import (
+    MAC_CONTROL_KEY,
+    MAC_OPTION_KEY,
+    MAC_SCREENSHOT_HOTKEY_LABEL,
+    MAC_SCREENSHOT_KEY_CODE,
+    GlobalScreenshotHotkey,
+)
+
+
+class GlobalHotkeyDefinitionTests(unittest.TestCase):
+    def test_macos_shortcut_definition_is_control_option_o(self) -> None:
+        self.assertEqual(MAC_SCREENSHOT_HOTKEY_LABEL, "⌃⌥O")
+        self.assertEqual(MAC_SCREENSHOT_KEY_CODE, 31)
+        self.assertEqual(MAC_CONTROL_KEY, 1 << 12)
+        self.assertEqual(MAC_OPTION_KEY, 1 << 11)
+
+    @unittest.skipIf(sys.platform == "darwin", "Avoid registering a real macOS hotkey in tests")
+    def test_non_macos_backend_does_not_claim_global_support(self) -> None:
+        hotkey = GlobalScreenshotHotkey()
+        self.assertFalse(hotkey.available)
+        hotkey.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

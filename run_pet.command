@@ -15,5 +15,5 @@ else
   ENTRYPOINT="src/desk_pet_v2.py"
 fi
 
-nohup ".venv/bin/python" "$ENTRYPOINT" >/tmp/english-pet-v2.log 2>&1 &
+nohup ".venv/bin/python" "$ENTRYPOINT" >>/tmp/english-pet-v2.log 2>&1 &
 exit 0

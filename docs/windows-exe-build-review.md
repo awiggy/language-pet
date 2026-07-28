@@ -1,4 +1,4 @@
-# v3.2.2 Windows EXE 构建与验收清单
+# v3.2.4 Windows EXE 构建与验收清单
 
 ## 构建
 
@@ -8,7 +8,7 @@
 4. 双击 `build_windows_exe.bat`。
 5. 确认生成：
    - `dist\LanguagePet\LanguagePet.exe`
-   - `dist\language-pet-v3.2.2-windows-x64.zip`
+   - `dist\language-pet-v3.2.4-windows-x64.zip`
 6. 确认构建输出没有 `.env`、真实 key、Git 历史、日志或 PID。
 
 ## 普通用户场景
@@ -20,7 +20,8 @@
 5. 复制普通英文、中文、日文、韩文和法文短文本，确认翻译链路正常。
 6. 复制 Windows 路径、UNC 路径和 file URI，确认不弹翻译气泡、不调用 API。
 7. 验收段落完整翻译和文章四页功能。
-8. 右键退出后重新启动，确认不受旧锁影响。
+8. 将鼠标停在速读和双击解释结果气泡上，确认气泡持续显示；移开后约 3 秒关闭。
+9. 右键退出后重新启动，确认不受旧锁影响。
 
 ## 失败与日志
 

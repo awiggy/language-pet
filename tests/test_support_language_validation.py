@@ -158,7 +158,7 @@ class SupportLanguageValidationTests(unittest.TestCase):
             [initial],
         )
         self.assertEqual(len(payloads), 1)
-        self.assertTrue(result.cacheable)
+        self.assertFalse(result.cacheable)
         self.assertIn("翻译：便利な道具は読書の流れを守ります。", result.text)
         self.assertNotIn("Cela signifie", result.text)
         self.assertNotIn("[[AUX_", result.text)
@@ -199,11 +199,129 @@ class SupportLanguageValidationTests(unittest.TestCase):
             [initial],
         )
         self.assertEqual(len(payloads), 1)
-        self.assertTrue(result.cacheable)
+        self.assertFalse(result.cacheable)
         self.assertNotIn("[[AUX_", result.text)
         self.assertIn("翻译：这是中文主体。", result.text)
         self.assertNotIn("Please copy", result.text)
         self.assertNotIn("重新复制", result.text)
+
+    def test_multiline_numbered_translation_is_not_cut_at_first_line(self) -> None:
+        source = (
+            "To use locked use: Open Settings and enable the option. "
+            "Then start a task from a connected device after the screen has locked."
+        )
+        initial = (
+            "翻译：使用锁定模式：\n"
+            "1. 打开应用中的设置并启用该选项。\n"
+            "2. 屏幕锁定后，从已连接的设备启动任务。\n"
+            "要点：[[AUX_EN]] Cette note est en français."
+        )
+        result, payloads = self.run_translation(
+            "quick_en_zh_aux_en",
+            source,
+            [initial],
+        )
+        self.assertEqual(len(payloads), 1)
+        self.assertFalse(result.cacheable)
+        self.assertIn("1. 打开应用中的设置", result.text)
+        self.assertIn("2. 屏幕锁定后", result.text)
+        self.assertNotIn("Cette note", result.text)
+
+    def test_incomplete_main_translation_is_reported_as_failure(self) -> None:
+        source = (
+            "To use locked use, open Settings, enable the option, and start a task "
+            "from a connected device after the screen has locked."
+        )
+        initial = (
+            "翻译：使用锁定模式：\n"
+            "要点：[[AUX_EN]] This note explains the locked-use option."
+        )
+        with self.assertRaisesRegex(RuntimeError, "incomplete translation response"):
+            self.run_translation(
+                "quick_en_zh_aux_en",
+                source,
+                [initial],
+            )
+
+    def test_valid_multiline_translation_and_support_remain_cacheable(self) -> None:
+        source = (
+            "To use locked use, open Settings and enable the option. "
+            "Then start a task after the screen has locked."
+        )
+        initial = (
+            "翻译：要使用锁定模式：\n"
+            "1. 打开设置并启用锁定使用。\n"
+            "2. 屏幕锁定后启动任务。\n"
+            "要点：[[AUX_EN]] \"locked use\" means operation while the screen is locked."
+        )
+        result, payloads = self.run_translation(
+            "quick_en_zh_aux_en",
+            source,
+            [initial],
+        )
+        self.assertEqual(len(payloads), 1)
+        self.assertTrue(result.cacheable)
+        self.assertIn("1. 打开设置", result.text)
+        self.assertIn("要点：\"locked use\" means", result.text)
+
+    def test_v4_quick_json_is_normalized_and_cacheable(self) -> None:
+        source = "便利な道具は読書の流れを守ります。"
+        response = json.dumps(
+            {
+                "translation": "好用的工具能维持阅读节奏。",
+                "support": (
+                    '[[AUX_EN]] "読書の流れ" means the continuity of reading.'
+                ),
+            },
+            ensure_ascii=False,
+        )
+        result, payloads = self.run_translation(
+            "quick_ja_zh_aux_en",
+            source,
+            [response],
+        )
+
+        self.assertEqual(len(payloads), 1)
+        self.assertEqual(
+            payloads[0]["response_format"],
+            {"type": "json_object"},
+        )
+        self.assertTrue(result.cacheable)
+        self.assertIn("翻译：好用的工具能维持阅读节奏。", result.text)
+        self.assertIn('"読書の流れ" means', result.text)
+        self.assertNotIn("[[AUX_", result.text)
+
+    def test_v4_short_quick_json_keeps_complete_translation(self) -> None:
+        source = "Keep the printed map nearby."
+        response = json.dumps(
+            {
+                "translation": "把纸质地图放在手边。",
+                "support": (
+                    '[[AUX_EN]] "nearby" means close enough to reach easily.'
+                ),
+            },
+            ensure_ascii=False,
+        )
+        result, payloads = self.run_translation(
+            "quick_en_zh_aux_en",
+            source,
+            [response],
+        )
+
+        self.assertEqual(len(payloads), 1)
+        self.assertEqual(
+            payloads[0]["response_format"],
+            {"type": "json_object"},
+        )
+        request_input = json.loads(payloads[0]["messages"][1]["content"])
+        self.assertEqual(request_input["source_language"]["code"], "en")
+        self.assertEqual(request_input["translation_language"]["code"], "zh")
+        self.assertEqual(request_input["support_language"]["code"], "en")
+        self.assertEqual(request_input["text"], source)
+        self.assertEqual(payloads[0]["temperature"], 0.0)
+        self.assertTrue(result.cacheable)
+        self.assertIn("翻译：把纸质地图放在手边。", result.text)
+        self.assertIn('"nearby" means', result.text)
 
 
 if __name__ == "__main__":

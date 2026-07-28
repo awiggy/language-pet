@@ -9,21 +9,26 @@ from __future__ import annotations
 import logging
 import math
 import os
+import re
 import subprocess
 import sys
 import threading
 import time
 
 try:
-    from AppKit import NSPasteboard, NSPasteboardTypeString
+    from AppKit import (
+        NSPasteboard,
+        NSPasteboardTypeString,
+    )
 except ImportError:  # pragma: no cover - non-macOS fallback
     NSPasteboard = None
     NSPasteboardTypeString = None
 
-from PySide6.QtCore import QLockFile, QObject, QPoint, QRectF, QSettings, Qt, QTimer, Signal
-from PySide6.QtGui import QActionGroup, QColor, QCursor, QFont, QMouseEvent, QPainter, QPainterPath, QPen, QTextCursor
+from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QLockFile, QObject, QPoint, QRect, QRectF, QSettings, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QActionGroup, QColor, QCursor, QFont, QMouseEvent, QPainter, QPainterPath, QPen, QPixmap, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
+    QDialog,
     QFrame,
     QHBoxLayout,
     QInputDialog,
@@ -32,6 +37,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QTabWidget,
     QTextEdit,
     QVBoxLayout,
@@ -47,6 +53,8 @@ try:
         MIN_TRIGGER_INTERVAL_SECONDS,
         PARAGRAPH_EXPLAIN_MAX_WORDS,
         LOG_PATH,
+        AVAILABLE_MODELS,
+        DEFAULT_MODEL,
         DeepSeekClient,
         LANGUAGE_NAMES_EN,
         LANGUAGE_NATIVE_NAMES,
@@ -80,6 +88,8 @@ except ImportError:  # direct launch: python src/qt_desk_pet.py
         MIN_TRIGGER_INTERVAL_SECONDS,
         PARAGRAPH_EXPLAIN_MAX_WORDS,
         LOG_PATH,
+        AVAILABLE_MODELS,
+        DEFAULT_MODEL,
         DeepSeekClient,
         LANGUAGE_NAMES_EN,
         LANGUAGE_NATIVE_NAMES,
@@ -105,12 +115,28 @@ except ImportError:  # direct launch: python src/qt_desk_pet.py
         translation_mode_for,
     )
 
+try:
+    from .ocr_backend import OcrResult, create_default_ocr_backend
+except ImportError:  # direct launch: python src/qt_desk_pet.py
+    from ocr_backend import OcrResult, create_default_ocr_backend
+
+try:
+    from .global_hotkey import GlobalScreenshotHotkey
+except ImportError:  # direct launch: python src/qt_desk_pet.py
+    from global_hotkey import GlobalScreenshotHotkey
+
 
 UI_TEXT = {
     "zh": {
+        "menu_screenshot": "截图翻译",
         "menu_primary": "主要阅读语言",
         "menu_secondary": "第二语言",
         "menu_interface": "界面语言",
+        "menu_model": "翻译模型",
+        "model_flash": "快速 · DeepSeek V4 Flash",
+        "model_pro": "高质量 · DeepSeek V4 Pro（成本较高）",
+        "model_changed": "翻译模型已切换为 {model}。\n旧缓存已经隔离；请重新复制或截图生成新结果。",
+        "model_busy": "当前翻译尚未完成。请等待本次请求结束后再切换模型。",
         "menu_follow": "跟随主要阅读语言",
         "menu_reconfigure_key": "重新配置 API Key",
         "api_key_title": "重新配置 API Key",
@@ -118,6 +144,52 @@ UI_TEXT = {
         "api_key_empty": "API Key 不能为空，原有配置未更改。",
         "api_key_success": "API Key 已保存并立即生效。",
         "api_key_failure": "API Key 保存失败，原有配置保持不变。",
+        "screenshot_hint": "拖动框选需要识别的区域 · Esc 取消",
+        "screenshot_preview_title": "截图翻译 · 交互预览",
+        "screenshot_preview_summary": "已框选 {width} × {height} 像素",
+        "screenshot_preview_note": "本阶段只在本地识别文字，不会调用翻译 API。识别结果可以手动修改。",
+        "ocr_title": "识别文字（可编辑）",
+        "ocr_loading": "正在使用系统 OCR 识别…",
+        "ocr_result": "已识别 {lines} 行 · 平均置信度 {confidence}%",
+        "ocr_empty": "没有识别到文字。可以重新截图，或在这里手动输入。",
+        "ocr_failed": "本地 OCR 暂时失败：{message}\n\n截图仍然保留，可以重新截图。",
+        "screenshot_retry": "重新截图",
+        "screenshot_done": "完成验收",
+        "ocr_workspace_long_title": "长文 OCR 核对",
+        "ocr_workspace_long_banner": "普通长文 · 仅在确认后进入文章模式",
+        "ocr_workspace_long_note": "识别与修改都只在本地进行。确认后会打开文章模式，并开始生成概览；翻译与难点仍由你在文章窗口中分别触发。",
+        "ocr_workspace_open_article": "确认并打开文章模式",
+        "ocr_workspace_risk_title": "风险文本隔离核对",
+        "ocr_workspace_risk_banner": "检测到网址、路径、密钥形态或无法确认的机器文本",
+        "ocr_workspace_risk_note": "这段内容只保留在本地供核对，不会发送给翻译 API，也不提供文章处理入口。若它其实是自然语言，请重新框选更完整的上下文。",
+        "ocr_workspace_close": "关闭",
+        "screenshot_capture_error": "暂时无法读取所选屏幕区域。请检查屏幕录制权限后重试。",
+        "ocr_quick_title": "OCR 速读",
+        "ocr_detail_title": "OCR 详细解释",
+        "ocr_source_label": "OCR 识别原文",
+        "ocr_expand_review": "展开核对",
+        "ocr_collapse_review": "收起核对",
+        "ocr_save_review": "保存核对",
+        "ocr_translation_pending": "翻译将在下一阶段接入；本轮不会调用 API。",
+        "ocr_quick_translation_loading": "正在生成速读译文…",
+        "ocr_quick_translation_failed": "速读翻译失败：{message}",
+        "ocr_quick_translation_retry": "重试翻译",
+        "ocr_detail_open": "详细解释",
+        "ocr_detail_review_note": "请先核对识别原文；确认前只进行本地 OCR。",
+        "ocr_detail_confirm": "确认并详细解释",
+        "ocr_detail_result_title": "段落详解",
+        "ocr_detail_loading": "正在生成段落概览、结构、关键句与语言辅助…",
+        "ocr_detail_failed": "详细解释失败：{message}",
+        "ocr_detail_retry": "重试详解",
+        "ocr_back_review": "返回核对",
+        "ocr_route_count": "{count} 个识别单位",
+        "ocr_route_count_quick": "{count} {unit} · 速读≤{limit}",
+        "ocr_route_count_detail": "{count} {unit} · 详解≤{limit}",
+        "ocr_unit_words": "词",
+        "ocr_unit_hanzi": "个汉字",
+        "ocr_unit_chars": "个字符",
+        "ocr_hover_close": "移开后 5 秒关闭",
+        "ocr_hover_hold": "悬停中 · 保持显示",
         "menu_exit": "退出桌宠",
         "title_quick": "速读模式",
         "title_explain": "解释模式",
@@ -153,16 +225,25 @@ UI_TEXT = {
         "error_timeout": "这次响应有点慢，我先回到待机。你可以稍后重新复制一次。",
         "error_key": "API key 可能无效，请检查 .env 或环境变量。",
         "error_network": "网络连接似乎有问题，暂时连不上翻译服务。",
+        "error_incomplete": "翻译服务返回了不完整内容，请手动重试一次。",
         "error_generic": "翻译请求失败了，我先回到待机。你可以稍后再试。",
         "no_explain": "还没有可解释的英文。先复制一段英文试试。",
+        "ocr_workspace_history_pending": "最近一次操作是长文 OCR。当前截图已经释放；文字历史将在长文 OCR 工作台阶段接入。",
+        "ocr_risk_history_blocked": "最近一次 OCR 内容已被风险隔离。它不会恢复到翻译或文章模式；需要时请重新截图并包含更完整的自然语言上下文。",
         "quick_only": "当前多语言第一版先提供速读结果。深入解释和改写会在后续小版本补充。",
         "no_full": "还没有可以翻译的原文。先复制一段文字试试。",
         "short_only": "当前多语言第一版只处理短文本，较长内容请先分段复制。",
     },
     "en": {
+        "menu_screenshot": "Screenshot translation",
         "menu_primary": "Primary reading language",
         "menu_secondary": "Secondary language",
         "menu_interface": "Interface language",
+        "menu_model": "Translation model",
+        "model_flash": "Fast · DeepSeek V4 Flash",
+        "model_pro": "Higher quality · DeepSeek V4 Pro (higher cost)",
+        "model_changed": "Translation model changed to {model}.\nPrevious cache is isolated; copy or capture again for a new result.",
+        "model_busy": "A translation is still running. Change the model after it finishes.",
         "menu_follow": "Follow primary language",
         "menu_reconfigure_key": "Reconfigure API Key",
         "api_key_title": "Reconfigure API Key",
@@ -170,6 +251,52 @@ UI_TEXT = {
         "api_key_empty": "The API Key cannot be empty. The existing configuration was not changed.",
         "api_key_success": "The API Key was saved and is now active.",
         "api_key_failure": "The API Key could not be saved. The existing configuration was kept.",
+        "screenshot_hint": "Drag to select an area · Esc to cancel",
+        "screenshot_preview_title": "Screenshot translation · Interaction preview",
+        "screenshot_preview_summary": "Selected {width} × {height} pixels",
+        "screenshot_preview_note": "This stage recognizes text locally and does not call the translation API. You can edit the result.",
+        "ocr_title": "Recognized text (editable)",
+        "ocr_loading": "Recognizing with the system OCR…",
+        "ocr_result": "Recognized {lines} lines · average confidence {confidence}%",
+        "ocr_empty": "No text was recognized. Capture again or type here manually.",
+        "ocr_failed": "Local OCR failed: {message}\n\nThe screenshot is still available; you can capture again.",
+        "screenshot_retry": "Capture again",
+        "screenshot_done": "Finish review",
+        "ocr_workspace_long_title": "Long OCR Review",
+        "ocr_workspace_long_banner": "Long-form text · Article Mode starts only after confirmation",
+        "ocr_workspace_long_note": "Recognition and edits stay local. Confirming opens Article Mode and starts its overview; translation and difficulty analysis remain separate actions in that window.",
+        "ocr_workspace_open_article": "Confirm and open Article Mode",
+        "ocr_workspace_risk_title": "Risk-text quarantine",
+        "ocr_workspace_risk_banner": "A URL, path, key-like string, or unverified machine text was detected",
+        "ocr_workspace_risk_note": "This content remains local for review. It will not be sent to the translation API and has no article-processing action. If it is natural language, capture a more complete surrounding passage.",
+        "ocr_workspace_close": "Close",
+        "screenshot_capture_error": "The selected screen area could not be read. Check screen-recording permission and try again.",
+        "ocr_quick_title": "OCR Quick Read",
+        "ocr_detail_title": "OCR Detailed Explanation",
+        "ocr_source_label": "OCR source text",
+        "ocr_expand_review": "Review source",
+        "ocr_collapse_review": "Collapse review",
+        "ocr_save_review": "Save review",
+        "ocr_translation_pending": "Translation will be added in the next stage; no API is called now.",
+        "ocr_quick_translation_loading": "Generating the quick translation…",
+        "ocr_quick_translation_failed": "Quick translation failed: {message}",
+        "ocr_quick_translation_retry": "Retry translation",
+        "ocr_detail_open": "Detailed explanation",
+        "ocr_detail_review_note": "Review the OCR text first; only local OCR runs before confirmation.",
+        "ocr_detail_confirm": "Confirm and explain",
+        "ocr_detail_result_title": "Paragraph explanation",
+        "ocr_detail_loading": "Generating the overview, structure, key sentence, and language support…",
+        "ocr_detail_failed": "Detailed explanation failed: {message}",
+        "ocr_detail_retry": "Retry explanation",
+        "ocr_back_review": "Back to review",
+        "ocr_route_count": "{count} recognized units",
+        "ocr_route_count_quick": "{count} {unit} · quick≤{limit}",
+        "ocr_route_count_detail": "{count} {unit} · detail≤{limit}",
+        "ocr_unit_words": "words",
+        "ocr_unit_hanzi": "Han characters",
+        "ocr_unit_chars": "characters",
+        "ocr_hover_close": "Closes 5 seconds after leaving",
+        "ocr_hover_hold": "Hovering · kept open",
         "menu_exit": "Quit Language Pet",
         "title_quick": "Quick Read",
         "title_explain": "Explanation",
@@ -205,16 +332,25 @@ UI_TEXT = {
         "error_timeout": "The response took too long. The pet has returned to idle; copy the text again later.",
         "error_key": "The API key may be invalid. Check .env or the environment variable.",
         "error_network": "The translation service cannot be reached. Check the network connection.",
+        "error_incomplete": "The translation service returned incomplete content. Please retry manually.",
         "error_generic": "The translation request failed. The pet has returned to idle; try again later.",
         "no_explain": "There is no English text to explain yet. Copy some English text first.",
+        "ocr_workspace_history_pending": "The latest action was long-form OCR. Its screenshot has been released; text history will be added with the long-form OCR workspace.",
+        "ocr_risk_history_blocked": "The latest OCR content was quarantined as risk text. It will not reopen in translation or Article Mode; capture again with more complete natural-language context if needed.",
         "quick_only": "This multilingual version currently provides quick translation only. Deeper explanations and rewriting will be added later.",
         "no_full": "There is no source text to translate yet. Copy some English text first.",
         "short_only": "This multilingual version currently handles short text only. Copy a shorter section for now.",
     },
     "ja": {
+        "menu_screenshot": "スクリーンショット翻訳",
         "menu_primary": "主な読書言語",
         "menu_secondary": "第二言語",
         "menu_interface": "表示言語",
+        "menu_model": "翻訳モデル",
+        "model_flash": "高速 · DeepSeek V4 Flash",
+        "model_pro": "高品質 · DeepSeek V4 Pro（高コスト）",
+        "model_changed": "翻訳モデルを {model} に変更しました。\n以前のキャッシュは分離されました。もう一度コピーまたは撮影してください。",
+        "model_busy": "翻訳を処理中です。完了してからモデルを変更してください。",
         "menu_follow": "主な読書言語に合わせる",
         "menu_reconfigure_key": "API Keyを再設定",
         "api_key_title": "API Keyを再設定",
@@ -222,6 +358,52 @@ UI_TEXT = {
         "api_key_empty": "API Keyは空にできません。以前の設定は変更されていません。",
         "api_key_success": "API Keyを保存し、すぐに反映しました。",
         "api_key_failure": "API Keyを保存できませんでした。以前の設定を維持します。",
+        "screenshot_hint": "ドラッグして範囲を選択 · Escでキャンセル",
+        "screenshot_preview_title": "スクリーンショット翻訳・操作プレビュー",
+        "screenshot_preview_summary": "{width} × {height} ピクセルを選択しました",
+        "screenshot_preview_note": "この段階では端末内で文字を認識し、翻訳APIは呼び出しません。結果は編集できます。",
+        "ocr_title": "認識したテキスト（編集可能）",
+        "ocr_loading": "システムOCRで認識しています…",
+        "ocr_result": "{lines}行を認識・平均信頼度 {confidence}%",
+        "ocr_empty": "文字を認識できませんでした。再撮影するか、ここに入力してください。",
+        "ocr_failed": "ローカルOCRに失敗しました：{message}\n\n画像は保持されています。再撮影できます。",
+        "screenshot_retry": "もう一度撮る",
+        "screenshot_done": "確認完了",
+        "ocr_workspace_long_title": "長文OCRの確認",
+        "ocr_workspace_long_banner": "通常の長文・確認後にのみ記事モードへ進みます",
+        "ocr_workspace_long_note": "認識と修正はローカルだけで行います。確認すると記事モードが開き、概要生成が始まります。翻訳と難点分析は記事画面で個別に実行します。",
+        "ocr_workspace_open_article": "確認して記事モードを開く",
+        "ocr_workspace_risk_title": "リスク文字列の隔離確認",
+        "ocr_workspace_risk_banner": "URL、パス、キー形式、または未確認の機械文字列を検出しました",
+        "ocr_workspace_risk_note": "この内容は確認用にローカルだけで保持し、翻訳APIへ送信しません。記事処理の入口も表示しません。自然文の場合は、周囲を含めてもう一度撮影してください。",
+        "ocr_workspace_close": "閉じる",
+        "screenshot_capture_error": "選択した画面領域を読み取れません。画面収録の権限を確認して再試行してください。",
+        "ocr_quick_title": "OCRクイック読解",
+        "ocr_detail_title": "OCR詳しい説明",
+        "ocr_source_label": "OCR認識原文",
+        "ocr_expand_review": "原文を確認",
+        "ocr_collapse_review": "確認を閉じる",
+        "ocr_save_review": "確認を保存",
+        "ocr_translation_pending": "翻訳は次の段階で追加します。今回はAPIを呼び出しません。",
+        "ocr_quick_translation_loading": "速読翻訳を生成しています…",
+        "ocr_quick_translation_failed": "速読翻訳に失敗しました：{message}",
+        "ocr_quick_translation_retry": "翻訳を再試行",
+        "ocr_detail_open": "詳しく説明",
+        "ocr_detail_review_note": "先に認識原文を確認してください。確定前はローカルOCRのみ実行します。",
+        "ocr_detail_confirm": "確認して詳しく説明",
+        "ocr_detail_result_title": "段落の詳しい説明",
+        "ocr_detail_loading": "概要・構成・重要文・言語サポートを生成しています…",
+        "ocr_detail_failed": "詳しい説明に失敗しました：{message}",
+        "ocr_detail_retry": "説明を再試行",
+        "ocr_back_review": "確認に戻る",
+        "ocr_route_count": "認識単位 {count}",
+        "ocr_route_count_quick": "{count}{unit}・速読≤{limit}",
+        "ocr_route_count_detail": "{count}{unit}・詳解≤{limit}",
+        "ocr_unit_words": "語",
+        "ocr_unit_hanzi": "漢字",
+        "ocr_unit_chars": "文字",
+        "ocr_hover_close": "離れてから5秒で閉じます",
+        "ocr_hover_hold": "ホバー中・表示を維持",
         "menu_exit": "Language Petを終了",
         "title_quick": "クイック翻訳",
         "title_explain": "詳しい説明",
@@ -257,16 +439,25 @@ UI_TEXT = {
         "error_timeout": "応答に時間がかかりすぎました。しばらくしてからもう一度コピーしてください。",
         "error_key": "APIキーが無効な可能性があります。.envまたは環境変数を確認してください。",
         "error_network": "翻訳サービスに接続できません。ネットワークを確認してください。",
+        "error_incomplete": "翻訳サービスから不完全な内容が返されました。手動で再試行してください。",
         "error_generic": "翻訳に失敗しました。しばらくしてからもう一度お試しください。",
         "no_explain": "説明する英語テキストがありません。先に英語をコピーしてください。",
+        "ocr_workspace_history_pending": "直前の操作は長文OCRです。画像はすでに解放されました。文字履歴は長文OCRワークスペースで追加します。",
+        "ocr_risk_history_blocked": "直前のOCR内容はリスク文字列として隔離されました。翻訳や記事モードには復元しません。必要な場合は、自然文の前後を含めてもう一度撮影してください。",
         "quick_only": "現在の多言語版はクイック翻訳のみ対応しています。詳しい説明と書き換えは後で追加します。",
         "no_full": "翻訳する原文がありません。先にテキストをコピーしてください。",
         "short_only": "現在の多言語版は短文のみ対応しています。短く分けてコピーしてください。",
     },
     "ko": {
+        "menu_screenshot": "스크린샷 번역",
         "menu_primary": "주요 읽기 언어",
         "menu_secondary": "보조 언어",
         "menu_interface": "인터페이스 언어",
+        "menu_model": "번역 모델",
+        "model_flash": "빠른 모델 · DeepSeek V4 Flash",
+        "model_pro": "고품질 · DeepSeek V4 Pro (비용 높음)",
+        "model_changed": "번역 모델을 {model}(으)로 변경했습니다.\n이전 캐시는 분리되었습니다. 다시 복사하거나 캡처하세요.",
+        "model_busy": "번역이 진행 중입니다. 완료된 후 모델을 변경하세요.",
         "menu_follow": "주요 읽기 언어 따르기",
         "menu_reconfigure_key": "API Key 재설정",
         "api_key_title": "API Key 재설정",
@@ -274,6 +465,52 @@ UI_TEXT = {
         "api_key_empty": "API Key는 비워 둘 수 없습니다. 기존 설정은 변경되지 않았습니다.",
         "api_key_success": "API Key가 저장되어 즉시 적용되었습니다.",
         "api_key_failure": "API Key를 저장하지 못했습니다. 기존 설정을 유지합니다.",
+        "screenshot_hint": "드래그하여 영역 선택 · Esc로 취소",
+        "screenshot_preview_title": "스크린샷 번역 · 상호작용 미리보기",
+        "screenshot_preview_summary": "{width} × {height} 픽셀을 선택했습니다",
+        "screenshot_preview_note": "이 단계에서는 기기에서만 문자를 인식하며 번역 API를 호출하지 않습니다. 결과를 편집할 수 있습니다.",
+        "ocr_title": "인식된 텍스트 (편집 가능)",
+        "ocr_loading": "시스템 OCR로 인식 중…",
+        "ocr_result": "{lines}줄 인식 · 평균 신뢰도 {confidence}%",
+        "ocr_empty": "문자를 인식하지 못했습니다. 다시 캡처하거나 직접 입력하세요.",
+        "ocr_failed": "로컬 OCR 실패: {message}\n\n스크린샷은 유지됩니다. 다시 캡처할 수 있습니다.",
+        "screenshot_retry": "다시 캡처",
+        "screenshot_done": "검수 완료",
+        "ocr_workspace_long_title": "장문 OCR 검수",
+        "ocr_workspace_long_banner": "일반 장문 · 확인 후에만 글 모드로 이동",
+        "ocr_workspace_long_note": "인식과 수정은 로컬에서만 이루어집니다. 확인하면 글 모드가 열리고 개요 생성이 시작됩니다. 번역과 난점 분석은 글 창에서 각각 실행합니다.",
+        "ocr_workspace_open_article": "확인하고 글 모드 열기",
+        "ocr_workspace_risk_title": "위험 문자열 격리 검수",
+        "ocr_workspace_risk_banner": "URL, 경로, 키 형태 또는 확인되지 않은 기계 문자열이 감지되었습니다",
+        "ocr_workspace_risk_note": "이 내용은 검수용으로 로컬에만 남으며 번역 API로 전송되지 않습니다. 글 처리 기능도 제공하지 않습니다. 자연어라면 주변 문맥을 더 포함해 다시 캡처하세요.",
+        "ocr_workspace_close": "닫기",
+        "screenshot_capture_error": "선택한 화면 영역을 읽을 수 없습니다. 화면 기록 권한을 확인한 후 다시 시도하세요.",
+        "ocr_quick_title": "OCR 빠른 읽기",
+        "ocr_detail_title": "OCR 자세한 설명",
+        "ocr_source_label": "OCR 인식 원문",
+        "ocr_expand_review": "원문 확인",
+        "ocr_collapse_review": "확인 접기",
+        "ocr_save_review": "확인 저장",
+        "ocr_translation_pending": "번역은 다음 단계에서 추가합니다. 이번에는 API를 호출하지 않습니다.",
+        "ocr_quick_translation_loading": "빠른 번역을 생성하는 중…",
+        "ocr_quick_translation_failed": "빠른 번역 실패: {message}",
+        "ocr_quick_translation_retry": "번역 다시 시도",
+        "ocr_detail_open": "자세한 설명",
+        "ocr_detail_review_note": "먼저 인식 원문을 확인하세요. 확정 전에는 로컬 OCR만 실행합니다.",
+        "ocr_detail_confirm": "확인 후 자세히 설명",
+        "ocr_detail_result_title": "문단 자세한 설명",
+        "ocr_detail_loading": "개요, 구조, 핵심 문장과 언어 도움을 생성하는 중…",
+        "ocr_detail_failed": "자세한 설명 실패: {message}",
+        "ocr_detail_retry": "설명 다시 시도",
+        "ocr_back_review": "확인으로 돌아가기",
+        "ocr_route_count": "인식 단위 {count}개",
+        "ocr_route_count_quick": "{count}{unit} · 빠른 읽기≤{limit}",
+        "ocr_route_count_detail": "{count}{unit} · 상세≤{limit}",
+        "ocr_unit_words": "단어",
+        "ocr_unit_hanzi": "한자",
+        "ocr_unit_chars": "문자",
+        "ocr_hover_close": "벗어난 뒤 5초 후 닫힘",
+        "ocr_hover_hold": "가리키는 중 · 계속 표시",
         "menu_exit": "Language Pet 종료",
         "title_quick": "빠른 번역",
         "title_explain": "자세한 설명",
@@ -309,16 +546,25 @@ UI_TEXT = {
         "error_timeout": "응답 시간이 너무 길었습니다. 잠시 후 다시 복사해 주세요.",
         "error_key": "API 키가 올바르지 않을 수 있습니다. .env 또는 환경 변수를 확인하세요.",
         "error_network": "번역 서비스에 연결할 수 없습니다. 네트워크를 확인하세요.",
+        "error_incomplete": "번역 서비스가 불완전한 내용을 반환했습니다. 수동으로 다시 시도하세요.",
         "error_generic": "번역 요청에 실패했습니다. 잠시 후 다시 시도하세요.",
         "no_explain": "설명할 영어 텍스트가 없습니다. 먼저 영어를 복사하세요.",
+        "ocr_workspace_history_pending": "최근 작업은 장문 OCR입니다. 스크린샷은 이미 해제되었으며, 텍스트 기록은 장문 OCR 작업 공간 단계에서 추가됩니다.",
+        "ocr_risk_history_blocked": "최근 OCR 내용은 위험 문자열로 격리되었습니다. 번역이나 글 모드로 복원하지 않습니다. 필요하면 자연어 문맥을 더 포함해 다시 캡처하세요.",
         "quick_only": "현재 다국어 버전은 빠른 번역만 지원합니다. 자세한 설명과 다시 쓰기는 나중에 추가됩니다.",
         "no_full": "번역할 원문이 없습니다. 먼저 텍스트를 복사하세요.",
         "short_only": "현재 다국어 버전은 짧은 텍스트만 지원합니다. 더 짧게 나누어 복사하세요.",
     },
     "fr": {
+        "menu_screenshot": "Traduction par capture",
         "menu_primary": "Langue de lecture principale",
         "menu_secondary": "Langue secondaire",
         "menu_interface": "Langue de l’interface",
+        "menu_model": "Modèle de traduction",
+        "model_flash": "Rapide · DeepSeek V4 Flash",
+        "model_pro": "Qualité supérieure · DeepSeek V4 Pro (plus coûteux)",
+        "model_changed": "Le modèle a été remplacé par {model}.\nL’ancien cache est isolé ; recopiez ou recapturez le texte.",
+        "model_busy": "Une traduction est en cours. Changez de modèle après sa fin.",
         "menu_follow": "Suivre la langue principale",
         "menu_reconfigure_key": "Reconfigurer la clé API",
         "api_key_title": "Reconfigurer la clé API",
@@ -326,6 +572,52 @@ UI_TEXT = {
         "api_key_empty": "La clé API ne peut pas être vide. La configuration actuelle n’a pas été modifiée.",
         "api_key_success": "La clé API a été enregistrée et est active immédiatement.",
         "api_key_failure": "Impossible d’enregistrer la clé API. La configuration actuelle a été conservée.",
+        "screenshot_hint": "Faites glisser pour sélectionner une zone · Échap pour annuler",
+        "screenshot_preview_title": "Traduction par capture · Aperçu de l’interaction",
+        "screenshot_preview_summary": "Zone sélectionnée : {width} × {height} pixels",
+        "screenshot_preview_note": "Cette étape reconnaît le texte localement et n’appelle pas l’API de traduction. Le résultat reste modifiable.",
+        "ocr_title": "Texte reconnu (modifiable)",
+        "ocr_loading": "Reconnaissance avec l’OCR du système…",
+        "ocr_result": "{lines} lignes reconnues · confiance moyenne {confidence}%",
+        "ocr_empty": "Aucun texte reconnu. Reprenez la capture ou saisissez le texte ici.",
+        "ocr_failed": "Échec de l’OCR local : {message}\n\nLa capture reste disponible ; vous pouvez recommencer.",
+        "screenshot_retry": "Recommencer",
+        "screenshot_done": "Terminer la vérification",
+        "ocr_workspace_long_title": "Vérification OCR longue",
+        "ocr_workspace_long_banner": "Texte long · le mode Article ne démarre qu’après confirmation",
+        "ocr_workspace_long_note": "La reconnaissance et les corrections restent locales. La confirmation ouvre le mode Article et lance son aperçu ; la traduction et les difficultés restent des actions séparées.",
+        "ocr_workspace_open_article": "Confirmer et ouvrir le mode Article",
+        "ocr_workspace_risk_title": "Quarantaine du texte à risque",
+        "ocr_workspace_risk_banner": "URL, chemin, chaîne semblable à une clé ou texte machine non vérifié détecté",
+        "ocr_workspace_risk_note": "Ce contenu reste local pour vérification. Il ne sera pas envoyé à l’API de traduction et aucun traitement d’article n’est proposé. S’il s’agit d’un texte naturel, recadrez avec davantage de contexte.",
+        "ocr_workspace_close": "Fermer",
+        "screenshot_capture_error": "Impossible de lire la zone sélectionnée. Vérifiez l’autorisation d’enregistrement de l’écran puis réessayez.",
+        "ocr_quick_title": "Lecture rapide OCR",
+        "ocr_detail_title": "Explication OCR détaillée",
+        "ocr_source_label": "Texte source reconnu par OCR",
+        "ocr_expand_review": "Vérifier le texte",
+        "ocr_collapse_review": "Réduire la vérification",
+        "ocr_save_review": "Enregistrer la vérification",
+        "ocr_translation_pending": "La traduction sera ajoutée à l’étape suivante ; aucun appel API maintenant.",
+        "ocr_quick_translation_loading": "Génération de la traduction rapide…",
+        "ocr_quick_translation_failed": "Échec de la traduction rapide : {message}",
+        "ocr_quick_translation_retry": "Réessayer la traduction",
+        "ocr_detail_open": "Explication détaillée",
+        "ocr_detail_review_note": "Vérifiez d’abord le texte OCR ; seule la reconnaissance locale s’exécute avant confirmation.",
+        "ocr_detail_confirm": "Confirmer et expliquer",
+        "ocr_detail_result_title": "Explication du paragraphe",
+        "ocr_detail_loading": "Génération de l’aperçu, de la structure, de la phrase clé et de l’aide linguistique…",
+        "ocr_detail_failed": "Échec de l’explication détaillée : {message}",
+        "ocr_detail_retry": "Réessayer l’explication",
+        "ocr_back_review": "Retour à la vérification",
+        "ocr_route_count": "{count} unités reconnues",
+        "ocr_route_count_quick": "{count} {unit} · rapide≤{limit}",
+        "ocr_route_count_detail": "{count} {unit} · détaillé≤{limit}",
+        "ocr_unit_words": "mots",
+        "ocr_unit_hanzi": "caractères han",
+        "ocr_unit_chars": "caractères",
+        "ocr_hover_close": "Fermeture 5 secondes après le départ",
+        "ocr_hover_hold": "Survol · affichage maintenu",
         "menu_exit": "Quitter Language Pet",
         "title_quick": "Traduction rapide",
         "title_explain": "Explication détaillée",
@@ -361,13 +653,29 @@ UI_TEXT = {
         "error_timeout": "La réponse a pris trop de temps. Réessayez de copier le texte plus tard.",
         "error_key": "La clé API est peut-être invalide. Vérifiez .env ou la variable d’environnement.",
         "error_network": "Impossible de joindre le service de traduction. Vérifiez la connexion réseau.",
+        "error_incomplete": "Le service de traduction a renvoyé un contenu incomplet. Réessayez manuellement.",
         "error_generic": "La traduction a échoué. Réessayez plus tard.",
         "no_explain": "Aucun texte anglais à expliquer. Copiez d’abord un texte anglais.",
+        "ocr_workspace_history_pending": "La dernière action était un OCR long. La capture a été libérée ; l’historique du texte sera ajouté à l’espace de travail OCR long.",
+        "ocr_risk_history_blocked": "Le dernier contenu OCR a été placé en quarantaine. Il ne sera pas rouvert dans la traduction ni dans le mode Article ; recadrez avec davantage de contexte naturel si nécessaire.",
         "quick_only": "Cette version multilingue ne prend actuellement en charge que la traduction rapide. Les explications et reformulations seront ajoutées plus tard.",
         "no_full": "Aucun texte source à traduire. Copiez d’abord un texte.",
         "short_only": "Cette version multilingue ne traite actuellement que les textes courts. Copiez une section plus courte.",
     },
 }
+
+MODEL_UI_KEYS = {
+    "deepseek-v4-flash": "model_flash",
+    "deepseek-v4-pro": "model_pro",
+}
+
+
+def localized_model_name(model: str, interface_language: str) -> str:
+    return ui_text(
+        interface_language,
+        MODEL_UI_KEYS.get(model, "model_flash"),
+    )
+
 
 INSTANCE_LOCK_PATH = LOG_PATH.with_name("language-pet.lock")
 
@@ -532,6 +840,119 @@ def ui_text(language: str, key: str, **values) -> str:
     return template.format(**values)
 
 
+OCR_QUICK_LIMITS = {
+    "en": 50,
+    "fr": 50,
+    "zh": 80,
+    "ja": 100,
+    "ko": 100,
+}
+OCR_DETAIL_LIMITS = {
+    "en": 160,
+    "fr": 160,
+    "zh": 300,
+    "ja": 300,
+    "ko": 300,
+}
+
+
+def is_probable_ocr_risk_text(text: str) -> bool:
+    """Catch machine text whose separators were slightly altered by OCR."""
+    candidate = text.strip()
+    if not candidate:
+        return False
+    if (
+        is_probable_file_path_clipboard(candidate)
+        or is_probable_sensitive_or_non_language_clipboard(candidate)
+    ):
+        return True
+
+    # Vision may insert spaces or line breaks around URL/path separators and
+    # inside serial-like strings. Collapse only for high-confidence machine
+    # shapes; never run the general natural-text filter on whitespace-stripped
+    # prose because that would create false positives.
+    compact = re.sub(r"\s+", "", candidate).strip("\"'` ")
+    normalized = compact.replace("：", ":")
+    if re.match(r"(?i)^[a-z][a-z0-9+.-]{1,20}://", normalized):
+        return True
+    if re.match(r"^[A-Za-z]:[\\/|]", normalized):
+        return True
+    if normalized.startswith(("\\\\", "//", "file://", "~/", "./", "../")):
+        return True
+    if re.fullmatch(r"(?:[A-Za-z]\d){6,}", normalized):
+        return True
+    if re.fullmatch(r"(?:\d[A-Za-z]){6,}", normalized):
+        return True
+    if (
+        len(normalized) >= 20
+        and re.fullmatch(r"[A-Z0-9_-]+", normalized)
+        and sum(ch.isalpha() for ch in normalized) >= 4
+        and sum(ch.isdigit() for ch in normalized) >= 4
+    ):
+        return True
+    return False
+
+
+def classify_ocr_route(text: str) -> tuple[str, str, int]:
+    """Return quick/detail/workspace without performing any API operation."""
+    candidate = text.strip()
+    source_language = detect_text_language(candidate) if candidate else "unknown"
+    if (
+        not candidate
+        or source_language not in OCR_QUICK_LIMITS
+        or is_probable_ocr_risk_text(candidate)
+    ):
+        return "workspace", source_language, 0
+
+    unit_count = count_source_units(candidate, source_language)
+    if unit_count <= 0:
+        return "workspace", source_language, unit_count
+    if unit_count <= OCR_QUICK_LIMITS[source_language]:
+        return "quick", source_language, unit_count
+    if unit_count <= OCR_DETAIL_LIMITS[source_language]:
+        return "detail", source_language, unit_count
+    return "workspace", source_language, unit_count
+
+
+def ocr_workspace_kind(text: str) -> str:
+    """Separate normal long prose from content that must remain quarantined."""
+    candidate = text.strip()
+    source_language = detect_text_language(candidate) if candidate else "unknown"
+    if (
+        not candidate
+        or source_language not in OCR_QUICK_LIMITS
+        or is_probable_ocr_risk_text(candidate)
+    ):
+        return "risk"
+    return "article"
+
+
+def ocr_route_count_text(
+    interface_language: str,
+    source_language: str,
+    unit_count: int,
+    route: str,
+) -> str:
+    """Describe OCR counts with their real language-specific boundary."""
+    if source_language in ("en", "fr"):
+        unit_key = "ocr_unit_words"
+    elif source_language == "zh":
+        unit_key = "ocr_unit_hanzi"
+    else:
+        unit_key = "ocr_unit_chars"
+    limits = OCR_QUICK_LIMITS if route == "quick" else OCR_DETAIL_LIMITS
+    limit = limits.get(source_language)
+    if limit is None:
+        return ui_text(interface_language, "ocr_route_count", count=unit_count)
+    return ui_text(
+        interface_language,
+        "ocr_route_count_quick" if route == "quick" else "ocr_route_count_detail",
+        count=unit_count,
+        unit=ui_text(interface_language, unit_key),
+        limit=limit,
+    )
+
+
 def effective_interface_language(mode: str, primary_language: str) -> str:
     if mode in UI_TEXT:
         return mode
@@ -596,11 +1017,28 @@ class ArticleDifficultyBridge(QObject):
     failed = Signal(str, str)
 
 
+class OcrBridge(QObject):
+    succeeded = Signal(object, object)
+    failed = Signal(object, str)
+
+
+class OcrQuickTranslationBridge(QObject):
+    succeeded = Signal(str, str, object)
+    failed = Signal(str, str, str)
+
+
+class OcrDetailTranslationBridge(QObject):
+    succeeded = Signal(str, str, object)
+    failed = Signal(str, str, str)
+
+
 class PetWidget(QWidget):
     double_clicked = Signal()
+    screenshot_requested = Signal()
     primary_language_changed = Signal(str)
     secondary_language_changed = Signal(str)
     interface_language_mode_changed = Signal(str)
+    translation_model_changed = Signal(str)
     api_key_reconfigure_requested = Signal()
 
     COLORS = {
@@ -629,6 +1067,8 @@ class PetWidget(QWidget):
         self.secondary_language = "en"
         self.interface_language_mode = "follow"
         self.interface_language = "zh"
+        self.translation_model = DEFAULT_MODEL
+        self.screenshot_shortcut_label = ""
         self.setFixedSize(92, 92)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setWindowFlags(
@@ -671,8 +1111,18 @@ class PetWidget(QWidget):
             primary_language,
         )
 
+    def set_translation_model(self, model: str) -> None:
+        self.translation_model = model if model in AVAILABLE_MODELS else DEFAULT_MODEL
+
     def _build_context_menu(self) -> QMenu:
         menu = QMenu(self)
+
+        screenshot_label = ui_text(self.interface_language, "menu_screenshot")
+        if self.screenshot_shortcut_label:
+            screenshot_label = f"{screenshot_label}\t{self.screenshot_shortcut_label}"
+        screenshot_action = menu.addAction(screenshot_label)
+        screenshot_action.triggered.connect(self.screenshot_requested.emit)
+        menu.addSeparator()
 
         primary_menu = menu.addMenu(ui_text(self.interface_language, "menu_primary"))
         primary_group = QActionGroup(menu)
@@ -720,6 +1170,22 @@ class PetWidget(QWidget):
             interface_group.addAction(action)
             interface_actions.append(action)
 
+        model_menu = menu.addMenu(ui_text(self.interface_language, "menu_model"))
+        model_group = QActionGroup(menu)
+        model_group.setExclusive(True)
+        model_actions = []
+        for model in AVAILABLE_MODELS:
+            action = model_menu.addAction(
+                localized_model_name(model, self.interface_language)
+            )
+            action.setCheckable(True)
+            action.setChecked(self.translation_model == model)
+            action.triggered.connect(
+                lambda _checked=False, selected=model: self.translation_model_changed.emit(selected)
+            )
+            model_group.addAction(action)
+            model_actions.append(action)
+
         menu.addSeparator()
         key_action = menu.addAction(
             ui_text(self.interface_language, "menu_reconfigure_key")
@@ -729,13 +1195,25 @@ class PetWidget(QWidget):
         quit_action = menu.addAction(ui_text(self.interface_language, "menu_exit"))
         quit_action.triggered.connect(QApplication.quit)
         # Keep Python wrappers alive for the lifetime of the native menu.
-        menu._language_menus = (primary_menu, secondary_menu, interface_menu)
-        menu._action_groups = (primary_group, secondary_group, interface_group)
+        menu._language_menus = (
+            primary_menu,
+            secondary_menu,
+            interface_menu,
+            model_menu,
+        )
+        menu._action_groups = (
+            primary_group,
+            secondary_group,
+            interface_group,
+            model_group,
+        )
         menu._language_actions = (
             tuple(primary_actions),
             tuple(secondary_actions),
             tuple(interface_actions),
+            tuple(model_actions),
         )
+        menu._screenshot_action = screenshot_action
         return menu
 
     def _show_context_menu(self, global_position: QPoint) -> None:
@@ -966,10 +1444,870 @@ class PetWidget(QWidget):
             event.accept()
 
 
+class ScreenshotSelectionOverlay(QWidget):
+    selection_completed = Signal(object)
+    selection_cancelled = Signal()
+
+    def __init__(
+        self,
+        virtual_geometry: QRect,
+        screen_geometries: list[QRect],
+        hint_text: str,
+    ) -> None:
+        super().__init__()
+        self.virtual_geometry = QRect(virtual_geometry)
+        self.screen_geometries = [QRect(rect) for rect in screen_geometries]
+        self.hint_text = hint_text
+        self.drag_origin: QPoint | None = None
+        self.drag_position: QPoint | None = None
+        self.active_screen_rect: QRect | None = None
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Tool
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setCursor(Qt.CursorShape.CrossCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setGeometry(self.virtual_geometry)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self.raise_()
+        self.activateWindow()
+        self.setFocus(Qt.FocusReason.ActiveWindowFocusReason)
+
+    def _local_screen_rect(self, local_point: QPoint) -> QRect:
+        global_point = local_point + self.virtual_geometry.topLeft()
+        for screen_rect in self.screen_geometries:
+            if screen_rect.contains(global_point):
+                return QRect(screen_rect).translated(-self.virtual_geometry.topLeft())
+        return self.rect()
+
+    @staticmethod
+    def _clamp_point(point: QPoint, limit: QRect) -> QPoint:
+        return QPoint(
+            min(max(point.x(), limit.left()), limit.right()),
+            min(max(point.y(), limit.top()), limit.bottom()),
+        )
+
+    def selection_rect(self) -> QRect:
+        if self.drag_origin is None or self.drag_position is None:
+            return QRect()
+        left = min(self.drag_origin.x(), self.drag_position.x())
+        top = min(self.drag_origin.y(), self.drag_position.y())
+        rect = QRect(
+            left,
+            top,
+            abs(self.drag_position.x() - self.drag_origin.x()),
+            abs(self.drag_position.y() - self.drag_origin.y()),
+        )
+        if self.active_screen_rect is not None:
+            rect = rect.intersected(self.active_screen_rect)
+        return rect
+
+    def _cancel(self) -> None:
+        self.selection_cancelled.emit()
+        self.close()
+
+    def keyPressEvent(self, event) -> None:
+        if event.key() == Qt.Key.Key_Escape:
+            event.accept()
+            self._cancel()
+            return
+        super().keyPressEvent(event)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.RightButton:
+            event.accept()
+            self._cancel()
+            return
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        origin = event.position().toPoint()
+        self.active_screen_rect = self._local_screen_rect(origin)
+        self.drag_origin = self._clamp_point(origin, self.active_screen_rect)
+        self.drag_position = QPoint(self.drag_origin)
+        self.update()
+        event.accept()
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if self.drag_origin is None or not event.buttons() & Qt.MouseButton.LeftButton:
+            return
+        limit = self.active_screen_rect or self.rect()
+        self.drag_position = self._clamp_point(event.position().toPoint(), limit)
+        self.update()
+        event.accept()
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if event.button() != Qt.MouseButton.LeftButton or self.drag_origin is None:
+            return
+        limit = self.active_screen_rect or self.rect()
+        self.drag_position = self._clamp_point(event.position().toPoint(), limit)
+        selection = self.selection_rect()
+        if selection.width() < 12 or selection.height() < 12:
+            self.drag_origin = None
+            self.drag_position = None
+            self.active_screen_rect = None
+            self.update()
+            event.accept()
+            return
+        global_selection = QRect(selection).translated(self.virtual_geometry.topLeft())
+        self.selection_completed.emit(global_selection)
+        self.close()
+        event.accept()
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor(10, 12, 18, 168))
+
+        hint_font = QFont()
+        hint_font.setPointSize(14)
+        hint_font.setBold(True)
+        painter.setFont(hint_font)
+        hint_rect = QRect(max(16, self.width() // 2 - 240), 26, min(480, self.width() - 32), 44)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(27, 28, 39, 232))
+        painter.drawRoundedRect(QRectF(hint_rect), 14, 14)
+        painter.setPen(QColor("#f3f4ff"))
+        painter.drawText(hint_rect, Qt.AlignmentFlag.AlignCenter, self.hint_text)
+
+        selection = self.selection_rect()
+        if selection.isEmpty():
+            return
+
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
+        painter.fillRect(selection, Qt.GlobalColor.transparent)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor("#9294ff"), 2))
+        painter.drawRect(selection.adjusted(1, 1, -1, -1))
+
+        size_text = f"{selection.width()} × {selection.height()}"
+        size_rect = QRect(selection.left(), max(8, selection.bottom() + 8), 150, 30)
+        if size_rect.bottom() > self.height() - 8:
+            size_rect.moveTop(max(8, selection.top() - 38))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(27, 28, 39, 224))
+        painter.drawRoundedRect(QRectF(size_rect), 9, 9)
+        painter.setPen(QColor("#f3f4ff"))
+        painter.drawText(size_rect, Qt.AlignmentFlag.AlignCenter, size_text)
+
+
+class TwoLineElidedLabel(QLabel):
+    """A word-wrapped label that ends cleanly with an ellipsis after two lines."""
+
+    def __init__(self, text: str = "", *, vertical_padding: int = 24) -> None:
+        super().__init__()
+        self._full_text = ""
+        self._vertical_padding = vertical_padding
+        self.setWordWrap(True)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setFullText(text)
+
+    def setFullText(self, text: str) -> None:
+        self._full_text = " ".join(text.split())
+        self._refresh_elision()
+
+    def fullText(self) -> str:
+        return self._full_text
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._refresh_elision()
+
+    def _fits_two_lines(self, text: str, width: int) -> bool:
+        flags = int(Qt.TextFlag.TextWordWrap | Qt.TextFlag.TextExpandTabs)
+        bounds = self.fontMetrics().boundingRect(QRect(0, 0, width, 10000), flags, text)
+        # Qt's wrapped bounding rect includes a few pixels of leading beyond
+        # exactly two lineSpacing values. Keep that allowance so a real second
+        # line is not mistaken for a third and collapsed into one line.
+        return bounds.height() <= self.fontMetrics().lineSpacing() * 2 + 6
+
+    def _refresh_elision(self) -> None:
+        # QLabel's styled padding and platform word-wrapping can consume a few
+        # extra pixels beyond contentsRect(). Use a conservative width so the
+        # elided preview never paints a clipped third line on macOS.
+        width = max(1, self.contentsRect().width() - 34)
+        line_height = self.fontMetrics().lineSpacing()
+        self.setFixedHeight(line_height * 2 + self._vertical_padding)
+        if not self._full_text or width <= 24 or self._fits_two_lines(self._full_text, width):
+            QLabel.setText(self, self._full_text)
+            return
+
+        low, high = 0, len(self._full_text)
+        while low < high:
+            middle = (low + high + 1) // 2
+            candidate = self._full_text[:middle].rstrip() + "…"
+            if self._fits_two_lines(candidate, width):
+                low = middle
+            else:
+                high = middle - 1
+        QLabel.setText(self, self._full_text[:low].rstrip() + "…")
+
+
+class OcrThemedDialog(QDialog):
+    def __init__(self, *, frameless: bool = False, always_on_top: bool = False) -> None:
+        super().__init__()
+        self._ocr_frameless = frameless
+        flags = Qt.WindowType.Tool if frameless else Qt.WindowType.Window
+        if frameless:
+            flags |= Qt.WindowType.FramelessWindowHint
+        if always_on_top:
+            flags |= Qt.WindowType.WindowStaysOnTopHint
+        self.setWindowFlags(flags)
+        if frameless:
+            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self._apply_system_theme()
+        QApplication.styleHints().colorSchemeChanged.connect(self._theme_changed)
+
+    def _theme_changed(self, _scheme) -> None:
+        self._apply_system_theme()
+
+    def _apply_system_theme(self, dark: bool | None = None) -> None:
+        if dark is None:
+            scheme = QApplication.styleHints().colorScheme()
+            if scheme == Qt.ColorScheme.Dark:
+                dark = True
+            elif scheme == Qt.ColorScheme.Light:
+                dark = False
+            else:
+                dark = self.palette().window().color().lightness() < 128
+        self.ocr_theme_dark = bool(dark)
+        if dark:
+            colors = {
+                "window": "#15161f",
+                "card": "#1b1c27",
+                "pane": "#11121a",
+                "text": "#d8dae4",
+                "title": "#f2f3ff",
+                "muted": "#8b92a6",
+                "accent": "#9294ff",
+                "border": "rgba(146, 148, 255, 0.42)",
+                "soft": "rgba(146, 148, 255, 0.12)",
+                "button": "rgba(255, 255, 255, 0.07)",
+                "button_hover": "rgba(255, 255, 255, 0.12)",
+            }
+        else:
+            colors = {
+                "window": "#f6f6fa",
+                "card": "#ffffff",
+                "pane": "#f2f2f7",
+                "text": "#30313b",
+                "title": "#20212a",
+                "muted": "#74798a",
+                "accent": "#686bd8",
+                "border": "rgba(103, 104, 205, 0.34)",
+                "soft": "rgba(103, 104, 205, 0.10)",
+                "button": "rgba(40, 42, 58, 0.05)",
+                "button_hover": "rgba(40, 42, 58, 0.10)",
+            }
+        dialog_background = "transparent" if self._ocr_frameless else colors["window"]
+        self.setStyleSheet(
+            f"""
+            QDialog {{
+                background: {dialog_background};
+                color: {colors['text']};
+            }}
+            QFrame#ocrCard {{
+                background: {colors['card']};
+                border: 1px solid {colors['border']};
+                border-radius: 17px;
+            }}
+            QLabel {{
+                background: transparent;
+                color: {colors['text']};
+            }}
+            QLabel#ocrTitle {{
+                color: {colors['accent']};
+                font-size: 15px;
+                font-weight: 600;
+            }}
+            QLabel#ocrMuted {{ color: {colors['muted']}; }}
+            QLabel#ocrTranslationResult {{ color: {colors['text']}; }}
+            QLabel#ocrCount {{
+                color: {colors['title']};
+                background: {colors['soft']};
+                border-radius: 10px;
+                padding: 4px 8px;
+            }}
+            QLabel#ocrSourcePreview {{
+                color: {colors['text']};
+                background: {colors['pane']};
+                border: 1px solid {colors['border']};
+                border-radius: 10px;
+                padding: 9px;
+            }}
+            QLabel#ocrImagePreview {{
+                background: {colors['pane']};
+                border: 1px solid {colors['border']};
+                border-radius: 10px;
+            }}
+            QTextEdit {{
+                color: {colors['text']};
+                background: {colors['pane']};
+                border: 1px solid {colors['border']};
+                border-radius: 10px;
+                padding: 8px;
+                selection-background-color: {colors['accent']};
+            }}
+            QPushButton {{
+                color: {colors['text']};
+                background: {colors['button']};
+                border: 1px solid {colors['border']};
+                border-radius: 10px;
+                padding: 7px 11px;
+            }}
+            QPushButton:hover {{ background: {colors['button_hover']}; }}
+            QPushButton#ocrPrimaryButton {{
+                color: #ffffff;
+                background: {colors['accent']};
+                border-color: {colors['accent']};
+            }}
+            """
+        )
+
+
+class OcrQuickDialog(OcrThemedDialog):
+    detail_requested = Signal(str)
+    text_saved = Signal(str)
+    retry_requested = Signal()
+    translation_retry_requested = Signal(str)
+    content_size_changed = Signal()
+
+    def __init__(
+        self,
+        source_text: str,
+        unit_count: int,
+        interface_language: str,
+    ) -> None:
+        super().__init__(frameless=True, always_on_top=True)
+        self.interface_language = interface_language
+        self.source_text = source_text.strip()
+        self.source_language = detect_text_language(self.source_text)
+        self.expanded = False
+        self.hovered = False
+        self.translation_loading = False
+        self.translation_text = ""
+        self.setFixedWidth(420)
+        self.resize(420, 268)
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(1, 1, 1, 1)
+        card = QFrame()
+        card.setObjectName("ocrCard")
+        outer.addWidget(card)
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(9)
+
+        header = QHBoxLayout()
+        title = QLabel(ui_text(interface_language, "ocr_quick_title"))
+        title.setObjectName("ocrTitle")
+        count = QLabel(
+            ocr_route_count_text(
+                interface_language,
+                self.source_language,
+                unit_count,
+                "quick",
+            )
+        )
+        count.setObjectName("ocrCount")
+        header.addWidget(title, 1)
+        header.addWidget(count, alignment=Qt.AlignmentFlag.AlignTop)
+        layout.addLayout(header)
+
+        self.translation_status = QLabel(
+            ui_text(interface_language, "ocr_translation_pending")
+        )
+        self.translation_status.setWordWrap(True)
+        self.translation_status.setTextFormat(Qt.TextFormat.PlainText)
+        self.translation_status.setAlignment(
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
+        )
+        self.translation_status.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Minimum,
+        )
+        self.translation_status.setObjectName("ocrTranslationResult")
+        layout.addWidget(self.translation_status)
+
+        source_header = QHBoxLayout()
+        source_label = QLabel(ui_text(interface_language, "ocr_source_label"))
+        source_label.setObjectName("ocrMuted")
+        self.retry_button = QPushButton(ui_text(interface_language, "screenshot_retry"))
+        self.retry_button.clicked.connect(self.retry_requested.emit)
+        self.toggle_button = QPushButton(ui_text(interface_language, "ocr_expand_review"))
+        self.toggle_button.clicked.connect(self._toggle_review)
+        source_header.addWidget(source_label)
+        source_header.addStretch(1)
+        source_header.addWidget(self.retry_button)
+        source_header.addWidget(self.toggle_button)
+        layout.addLayout(source_header)
+
+        self.source_preview = TwoLineElidedLabel(self.source_text)
+        self.source_preview.setObjectName("ocrSourcePreview")
+        layout.addWidget(self.source_preview)
+
+        self.source_editor = QTextEdit()
+        self.source_editor.setPlainText(self.source_text)
+        self.source_editor.setMinimumHeight(120)
+        self.source_editor.hide()
+        layout.addWidget(self.source_editor)
+
+        footer = QHBoxLayout()
+        self.hover_label = QLabel(ui_text(interface_language, "ocr_hover_close"))
+        self.hover_label.setObjectName("ocrMuted")
+        detail = QPushButton(ui_text(interface_language, "ocr_detail_open"))
+        detail.clicked.connect(self._request_detail)
+        self.translation_retry_button = QPushButton(
+            ui_text(interface_language, "ocr_quick_translation_retry")
+        )
+        self.translation_retry_button.clicked.connect(
+            lambda: self.translation_retry_requested.emit(self.source_text)
+        )
+        self.translation_retry_button.hide()
+        self.save_button = QPushButton(ui_text(interface_language, "ocr_save_review"))
+        self.save_button.setObjectName("ocrPrimaryButton")
+        self.save_button.clicked.connect(self._save_review)
+        self.save_button.hide()
+        footer.addWidget(self.hover_label)
+        footer.addStretch(1)
+        footer.addWidget(detail)
+        footer.addWidget(self.translation_retry_button)
+        footer.addWidget(self.save_button)
+        layout.addLayout(footer)
+
+        self.dismiss_timer = QTimer(self)
+        self.dismiss_timer.setSingleShot(True)
+        self.dismiss_timer.timeout.connect(self.close)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if not self.expanded and not self.translation_loading:
+            self.dismiss_timer.start(5000)
+
+    def enterEvent(self, event) -> None:
+        self.hovered = True
+        self.dismiss_timer.stop()
+        self.hover_label.setText(ui_text(self.interface_language, "ocr_hover_hold"))
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self.hovered = False
+        if not self.expanded and not self.translation_loading:
+            self.dismiss_timer.start(5000)
+            self.hover_label.setText(ui_text(self.interface_language, "ocr_hover_close"))
+        super().leaveEvent(event)
+
+    def _toggle_review(self) -> None:
+        self.expanded = not self.expanded
+        self.source_preview.setVisible(not self.expanded)
+        self.source_editor.setVisible(self.expanded)
+        self.save_button.setVisible(self.expanded)
+        self.toggle_button.setText(
+            ui_text(
+                self.interface_language,
+                "ocr_collapse_review" if self.expanded else "ocr_expand_review",
+            )
+        )
+        self._refresh_dialog_height()
+        if self.expanded:
+            self.dismiss_timer.stop()
+            self.source_editor.setFocus()
+        elif not self.translation_loading and not self.hovered:
+            self.dismiss_timer.start(5000)
+
+    def _refresh_dialog_height(self) -> None:
+        """Show the full quick translation while keeping only source compact."""
+        if self.layout() is not None:
+            self.layout().activate()
+        self._apply_content_height()
+        # Wrapped QLabel height can settle after the current layout pass.
+        QTimer.singleShot(0, self._apply_content_height)
+
+    def _apply_content_height(self) -> None:
+        base_height = 340 if self.expanded else 268
+        preferred_height = max(
+            self.minimumSizeHint().height(),
+            self.sizeHint().height(),
+        )
+        self.resize(420, max(base_height, preferred_height))
+        self.content_size_changed.emit()
+
+    def _save_review(self) -> None:
+        self.source_text = self.source_editor.toPlainText().strip()
+        self.source_preview.setFullText(self.source_text)
+        self.text_saved.emit(self.source_text)
+        if self.isVisible() and self.expanded:
+            self._toggle_review()
+
+    def _request_detail(self) -> None:
+        text = self.source_editor.toPlainText().strip() if self.expanded else self.source_text
+        self.detail_requested.emit(text)
+
+    def set_translation_loading(self) -> None:
+        self.translation_loading = True
+        self.dismiss_timer.stop()
+        self.translation_retry_button.hide()
+        self.translation_status.setText(
+            ui_text(self.interface_language, "ocr_quick_translation_loading")
+        )
+        self._refresh_dialog_height()
+
+    def set_translation_result(self, text: str) -> None:
+        self.translation_loading = False
+        self.translation_text = localized_result_labels(text, self.interface_language)
+        self.translation_status.setText(self.translation_text)
+        self.translation_status.setToolTip("")
+        self.translation_retry_button.hide()
+        self._refresh_dialog_height()
+        if not self.expanded and not self.hovered:
+            self.dismiss_timer.start(5000)
+
+    def set_translation_error(self, message: str) -> None:
+        self.translation_loading = False
+        error_text = ui_text(
+            self.interface_language,
+            "ocr_quick_translation_failed",
+            message=message,
+        )
+        self.translation_status.setText(error_text)
+        self.translation_status.setToolTip("")
+        self.translation_retry_button.show()
+        self._refresh_dialog_height()
+        if not self.expanded and not self.hovered:
+            self.dismiss_timer.start(5000)
+
+
+class OcrDetailDialog(OcrThemedDialog):
+    retry_requested = Signal()
+    translation_requested = Signal(str)
+    translation_retry_requested = Signal(str)
+
+    def __init__(
+        self,
+        source_text: str,
+        unit_count: int,
+        interface_language: str,
+    ) -> None:
+        super().__init__(frameless=True, always_on_top=False)
+        self.interface_language = interface_language
+        self.source_text = source_text.strip()
+        self.source_language = detect_text_language(self.source_text)
+        self.translation_loading = False
+        self.setFixedWidth(480)
+        self.resize(480, 360)
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(1, 1, 1, 1)
+        card = QFrame()
+        card.setObjectName("ocrCard")
+        outer.addWidget(card)
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(10)
+
+        header = QHBoxLayout()
+        title_column = QVBoxLayout()
+        title = QLabel(ui_text(interface_language, "ocr_detail_title"))
+        title.setObjectName("ocrTitle")
+        self.subtitle = QLabel(ui_text(interface_language, "ocr_detail_review_note"))
+        self.subtitle.setObjectName("ocrMuted")
+        self.subtitle.setWordWrap(True)
+        title_column.addWidget(title)
+        title_column.addWidget(self.subtitle)
+        count = QLabel(
+            ocr_route_count_text(
+                interface_language,
+                self.source_language,
+                unit_count,
+                "detail",
+            )
+        )
+        count.setObjectName("ocrCount")
+        close_button = QPushButton("×")
+        close_button.clicked.connect(self.close)
+        header.addLayout(title_column, 1)
+        header.addWidget(count, alignment=Qt.AlignmentFlag.AlignTop)
+        header.addWidget(close_button, alignment=Qt.AlignmentFlag.AlignTop)
+        layout.addLayout(header)
+
+        self.review_page = QWidget()
+        review_layout = QVBoxLayout(self.review_page)
+        review_layout.setContentsMargins(0, 0, 0, 0)
+        source_label = QLabel(ui_text(interface_language, "ocr_source_label"))
+        source_label.setObjectName("ocrMuted")
+        self.source_editor = QTextEdit()
+        self.source_editor.setPlainText(self.source_text)
+        self.source_editor.setMinimumHeight(190)
+        buttons = QHBoxLayout()
+        retry = QPushButton(ui_text(interface_language, "screenshot_retry"))
+        retry.clicked.connect(self.retry_requested.emit)
+        self.confirm_button = QPushButton(
+            ui_text(interface_language, "ocr_detail_confirm")
+        )
+        self.confirm_button.setObjectName("ocrPrimaryButton")
+        self.confirm_button.clicked.connect(self._request_translation)
+        buttons.addWidget(retry)
+        buttons.addStretch(1)
+        buttons.addWidget(self.confirm_button)
+        review_layout.addWidget(source_label)
+        review_layout.addWidget(self.source_editor, 1)
+        review_layout.addLayout(buttons)
+        layout.addWidget(self.review_page, 1)
+
+        self.result_page = QWidget()
+        result_layout = QVBoxLayout(self.result_page)
+        result_layout.setContentsMargins(0, 0, 0, 0)
+        self.result_title = QLabel(
+            ui_text(interface_language, "ocr_detail_result_title")
+        )
+        self.result_title.setObjectName("ocrTitle")
+        self.result_body = QTextEdit()
+        self.result_body.setReadOnly(True)
+        self.result_body.setMinimumHeight(290)
+        result_buttons = QHBoxLayout()
+        self.back_button = QPushButton(
+            ui_text(interface_language, "ocr_back_review")
+        )
+        self.back_button.clicked.connect(self._show_review)
+        self.translation_retry_button = QPushButton(
+            ui_text(interface_language, "ocr_detail_retry")
+        )
+        self.translation_retry_button.clicked.connect(
+            lambda: self.translation_retry_requested.emit(self.source_text)
+        )
+        self.translation_retry_button.hide()
+        result_buttons.addWidget(self.back_button)
+        result_buttons.addStretch(1)
+        result_buttons.addWidget(self.translation_retry_button)
+        result_layout.addWidget(self.result_title)
+        result_layout.addWidget(self.result_body, 1)
+        result_layout.addLayout(result_buttons)
+        self.result_page.hide()
+        layout.addWidget(self.result_page, 1)
+
+    def _show_result_page(self) -> None:
+        self.review_page.hide()
+        self.result_page.show()
+        self.resize(480, 460)
+
+    def _request_translation(self) -> None:
+        self.source_text = self.recognized_text()
+        self.translation_requested.emit(self.source_text)
+
+    def _show_review(self) -> None:
+        self.result_page.hide()
+        self.review_page.show()
+        self.resize(480, 360)
+        self.source_editor.setFocus()
+
+    def set_translation_loading(self) -> None:
+        self.translation_loading = True
+        self.translation_retry_button.hide()
+        self.result_body.setPlainText(
+            ui_text(self.interface_language, "ocr_detail_loading")
+        )
+        self._show_result_page()
+
+    def set_translation_result(self, text: str) -> None:
+        self.translation_loading = False
+        self.translation_retry_button.hide()
+        self.result_body.setPlainText(
+            localized_result_labels(text, self.interface_language)
+        )
+        self.result_body.moveCursor(QTextCursor.MoveOperation.Start)
+        self._show_result_page()
+
+    def set_translation_error(self, message: str) -> None:
+        self.translation_loading = False
+        self.result_body.setPlainText(
+            ui_text(
+                self.interface_language,
+                "ocr_detail_failed",
+                message=message,
+            )
+        )
+        self.translation_retry_button.show()
+        self._show_result_page()
+
+    def recognized_text(self) -> str:
+        return self.source_editor.toPlainText().strip()
+
+
+class ScreenshotPreviewDialog(OcrThemedDialog):
+    retry_requested = Signal()
+    article_requested = Signal(str)
+
+    def __init__(
+        self,
+        pixmap: QPixmap,
+        selection_size: QSize,
+        interface_language: str,
+    ) -> None:
+        super().__init__(frameless=False, always_on_top=False)
+        self.interface_language = interface_language
+        self.workspace_kind = "review"
+        self.setWindowTitle(ui_text(interface_language, "screenshot_preview_title"))
+        self.setMinimumSize(560, 620)
+        self.resize(680, 720)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 18, 20, 18)
+        layout.setSpacing(12)
+
+        summary = QLabel(
+            ui_text(
+                interface_language,
+                "screenshot_preview_summary",
+                width=selection_size.width(),
+                height=selection_size.height(),
+            )
+        )
+        summary_font = QFont()
+        summary_font.setPointSize(16)
+        summary_font.setBold(True)
+        summary.setFont(summary_font)
+        layout.addWidget(summary)
+
+        self.workspace_banner = QLabel()
+        self.workspace_banner.setObjectName("ocrTitle")
+        self.workspace_banner.setWordWrap(True)
+        self.workspace_banner.hide()
+        layout.addWidget(self.workspace_banner)
+
+        preview = QLabel()
+        preview.setObjectName("ocrImagePreview")
+        preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        preview.setMinimumSize(500, 220)
+        preview.setPixmap(
+            pixmap.scaled(
+                QSize(560, 320),
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+        )
+        layout.addWidget(preview, 1)
+
+        ocr_title = QLabel(ui_text(interface_language, "ocr_title"))
+        ocr_title_font = QFont()
+        ocr_title_font.setPointSize(13)
+        ocr_title_font.setBold(True)
+        ocr_title.setFont(ocr_title_font)
+        layout.addWidget(ocr_title)
+
+        self.ocr_status = QLabel(ui_text(interface_language, "ocr_loading"))
+        self.ocr_status.setWordWrap(True)
+        layout.addWidget(self.ocr_status)
+
+        self.ocr_text = QTextEdit()
+        self.ocr_text.setMinimumHeight(150)
+        self.ocr_text.setReadOnly(True)
+        self.ocr_text.setPlainText(ui_text(interface_language, "ocr_loading"))
+        layout.addWidget(self.ocr_text, 1)
+
+        self.note = QLabel(ui_text(interface_language, "screenshot_preview_note"))
+        self.note.setObjectName("ocrMuted")
+        self.note.setWordWrap(True)
+        layout.addWidget(self.note)
+
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        self.retry_button = QPushButton(ui_text(interface_language, "screenshot_retry"))
+        self.done_button = QPushButton(ui_text(interface_language, "screenshot_done"))
+        self.done_button.setObjectName("ocrPrimaryButton")
+        self.retry_button.clicked.connect(self._retry)
+        self.done_button.clicked.connect(self._complete)
+        buttons.addWidget(self.retry_button)
+        buttons.addWidget(self.done_button)
+        layout.addLayout(buttons)
+
+    def _retry(self) -> None:
+        self.retry_requested.emit()
+        self.reject()
+
+    def _complete(self) -> None:
+        if self.workspace_kind == "article":
+            text = self.recognized_text()
+            if text:
+                self.article_requested.emit(text)
+            return
+        self.accept()
+
+    def configure_workspace(self, kind: str) -> None:
+        self.workspace_kind = "risk" if kind == "risk" else "article"
+        if self.workspace_kind == "risk":
+            self.setWindowTitle(
+                ui_text(self.interface_language, "ocr_workspace_risk_title")
+            )
+            self.workspace_banner.setText(
+                ui_text(self.interface_language, "ocr_workspace_risk_banner")
+            )
+            self.note.setText(
+                ui_text(self.interface_language, "ocr_workspace_risk_note")
+            )
+            self.done_button.setText(
+                ui_text(self.interface_language, "ocr_workspace_close")
+            )
+        else:
+            self.setWindowTitle(
+                ui_text(self.interface_language, "ocr_workspace_long_title")
+            )
+            self.workspace_banner.setText(
+                ui_text(self.interface_language, "ocr_workspace_long_banner")
+            )
+            self.note.setText(
+                ui_text(self.interface_language, "ocr_workspace_long_note")
+            )
+            self.done_button.setText(
+                ui_text(self.interface_language, "ocr_workspace_open_article")
+            )
+        self.workspace_banner.show()
+
+    def set_ocr_loading(self) -> None:
+        loading = ui_text(self.interface_language, "ocr_loading")
+        self.ocr_status.setText(loading)
+        self.ocr_text.setReadOnly(True)
+        self.ocr_text.setPlainText(loading)
+
+    def set_ocr_result(self, result: OcrResult) -> None:
+        if result.text:
+            self.ocr_status.setText(
+                ui_text(
+                    self.interface_language,
+                    "ocr_result",
+                    lines=result.line_count,
+                    confidence=round(result.confidence * 100),
+                )
+            )
+            self.ocr_text.setPlainText(result.text)
+        else:
+            empty = ui_text(self.interface_language, "ocr_empty")
+            self.ocr_status.setText(empty)
+            self.ocr_text.clear()
+            self.ocr_text.setPlaceholderText(empty)
+        self.ocr_text.setReadOnly(False)
+        self.ocr_text.moveCursor(QTextCursor.MoveOperation.Start)
+
+    def set_ocr_error(self, message: str) -> None:
+        error = ui_text(self.interface_language, "ocr_failed", message=message)
+        self.ocr_status.setText(error)
+        self.ocr_text.clear()
+        self.ocr_text.setPlaceholderText(ui_text(self.interface_language, "ocr_empty"))
+        self.ocr_text.setReadOnly(False)
+
+    def recognized_text(self) -> str:
+        return self.ocr_text.toPlainText().strip()
+
+
 class BubbleWidget(QFrame):
     explain_requested = Signal()
     full_translation_requested = Signal()
     article_requested = Signal()
+    hover_entered = Signal(object)
+    hover_left = Signal(object)
 
     def __init__(
         self,
@@ -1192,6 +2530,14 @@ class BubbleWidget(QFrame):
         painter.setPen(QPen(QColor(139, 140, 252, 115), 1.25))
         painter.drawRoundedRect(card, 16, 16)
         super().paintEvent(event)
+
+    def enterEvent(self, event) -> None:
+        self.hover_entered.emit(self)
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self.hover_left.emit(self)
+        super().leaveEvent(event)
 
     @staticmethod
     def _label(text: str, color: str, size: int, bold: bool = False) -> QLabel:
@@ -1566,6 +2912,24 @@ class QtDeskPet(QObject):
         self.article_difficulty_bridge = ArticleDifficultyBridge()
         self.article_difficulty_bridge.succeeded.connect(self._article_difficulty_succeeded)
         self.article_difficulty_bridge.failed.connect(self._article_difficulty_failed)
+        self.ocr_backend = create_default_ocr_backend()
+        self.ocr_bridge = OcrBridge()
+        self.ocr_bridge.succeeded.connect(self._screenshot_ocr_succeeded)
+        self.ocr_bridge.failed.connect(self._screenshot_ocr_failed)
+        self.ocr_quick_translation_bridge = OcrQuickTranslationBridge()
+        self.ocr_quick_translation_bridge.succeeded.connect(
+            self._ocr_quick_translation_succeeded
+        )
+        self.ocr_quick_translation_bridge.failed.connect(
+            self._ocr_quick_translation_failed
+        )
+        self.ocr_detail_translation_bridge = OcrDetailTranslationBridge()
+        self.ocr_detail_translation_bridge.succeeded.connect(
+            self._ocr_detail_translation_succeeded
+        )
+        self.ocr_detail_translation_bridge.failed.connect(
+            self._ocr_detail_translation_failed
+        )
 
         self.last_clipboard_text = ""
         self.current_text = ""
@@ -1584,10 +2948,33 @@ class QtDeskPet(QObject):
         self.current_profile_stale = False
         self.last_trigger_at = 0.0
         self.active_operations: set[tuple[str, str]] = set()
+        self.pending_standard_translations: set[tuple[str, str]] = set()
         self.result_cache: dict[tuple[str, str], TranslationResult] = {}
         self.bubble: BubbleWidget | None = None
         self.article_panel: ArticlePanel | None = None
+        self.screenshot_overlay: ScreenshotSelectionOverlay | None = None
+        self.screenshot_preview: ScreenshotPreviewDialog | None = None
+        self.ocr_quick_dialog: OcrQuickDialog | None = None
+        self.ocr_detail_dialog: OcrDetailDialog | None = None
+        self.current_ocr_quick_request: tuple[str, str] | None = None
+        self.current_ocr_detail_request: tuple[str, str] | None = None
+        self.current_ocr_pixmap = QPixmap()
+        self.current_ocr_selection = QRect()
+        self.latest_ocr_text = ""
+        self.latest_ocr_route = ""
+        self.latest_ocr_unit_count = 0
+        self.latest_ocr_result: TranslationResult | None = None
+        self.latest_ocr_error = ""
+        self.latest_ocr_selection = QRect()
+        self.latest_ocr_is_most_recent = False
         self.settings = QSettings("LanguagePet", "EnglishPet")
+        stored_model = str(
+            self.settings.value("translation_model", DEFAULT_MODEL)
+        )
+        self.translation_model = (
+            stored_model if stored_model in AVAILABLE_MODELS else DEFAULT_MODEL
+        )
+        self.client.model = self.translation_model
         legacy_target = str(self.settings.value("preferred_target_language", "zh"))
         stored_primary = str(self.settings.value("primary_language", legacy_target))
         self.primary_language = stored_primary if stored_primary in SUPPORTED_LANGUAGES else "zh"
@@ -1618,10 +3005,18 @@ class QtDeskPet(QObject):
             self.secondary_language,
             self.interface_language_mode,
         )
+        self.pet.set_translation_model(self.translation_model)
         self.pet.primary_language_changed.connect(self._set_primary_language)
         self.pet.secondary_language_changed.connect(self._set_secondary_language)
         self.pet.interface_language_mode_changed.connect(self._set_interface_language_mode)
+        self.pet.translation_model_changed.connect(self._set_translation_model)
         self.pet.api_key_reconfigure_requested.connect(self._reconfigure_api_key)
+        self.pet.screenshot_requested.connect(self._start_screenshot_selection)
+        self.global_screenshot_hotkey = GlobalScreenshotHotkey(self)
+        self.global_screenshot_hotkey.triggered.connect(self._start_screenshot_selection)
+        if self.global_screenshot_hotkey.available:
+            self.pet.screenshot_shortcut_label = self.global_screenshot_hotkey.label
+        app.aboutToQuit.connect(self.global_screenshot_hotkey.close)
         screen = app.primaryScreen().availableGeometry()
         self.pet.move(screen.right() - self.pet.width() - 24, screen.bottom() - self.pet.height() - 24)
         self.pet.double_clicked.connect(self._show_demo)
@@ -1652,6 +3047,7 @@ class QtDeskPet(QObject):
         self.settings.setValue("primary_language", self.primary_language)
         self.settings.setValue("secondary_language", self.secondary_language)
         self.settings.setValue("interface_language_mode", self.interface_language_mode)
+        self.settings.setValue("translation_model", self.translation_model)
         self.settings.sync()
 
     def _reconfigure_api_key(self) -> None:
@@ -1691,6 +3087,849 @@ class QtDeskPet(QObject):
             ui_text(self.interface_language, "api_key_title"),
             ui_text(self.interface_language, "api_key_success"),
         )
+
+    @staticmethod
+    def _united_screen_geometry(screen_rects: list[QRect]) -> QRect:
+        if not screen_rects:
+            return QRect(0, 0, 1, 1)
+        united = QRect(screen_rects[0])
+        for rect in screen_rects[1:]:
+            united = united.united(rect)
+        return united
+
+    def _start_screenshot_selection(self) -> None:
+        self.pet.note_activity("screenshot_select")
+        self.bubble_timer.stop()
+        self._dismiss_bubble()
+        if self.ocr_quick_dialog is not None:
+            self.ocr_quick_dialog.close()
+            self.ocr_quick_dialog = None
+            self.current_ocr_quick_request = None
+        if self.ocr_detail_dialog is not None:
+            self.ocr_detail_dialog.close()
+            self.ocr_detail_dialog = None
+            self.current_ocr_detail_request = None
+        if self.screenshot_preview is not None:
+            self.screenshot_preview.close()
+            self.screenshot_preview = None
+        self._clear_ocr_context()
+        if self.screenshot_overlay is not None:
+            self.screenshot_overlay.raise_()
+            self.screenshot_overlay.activateWindow()
+            return
+
+        screen_rects = [QRect(screen.geometry()) for screen in self.app.screens()]
+        virtual_geometry = self._united_screen_geometry(screen_rects)
+        overlay = ScreenshotSelectionOverlay(
+            virtual_geometry,
+            screen_rects,
+            ui_text(self.interface_language, "screenshot_hint"),
+        )
+        self.screenshot_overlay = overlay
+        overlay.selection_completed.connect(self._screenshot_selection_completed)
+        overlay.selection_cancelled.connect(self._screenshot_selection_cancelled)
+        overlay.destroyed.connect(
+            lambda _obj=None, current=overlay: self._clear_screenshot_overlay(current)
+        )
+        overlay.show()
+        overlay.raise_()
+        logging.info("qt_screenshot_selection_started screens=%s", len(screen_rects))
+
+    def _clear_screenshot_overlay(self, overlay: ScreenshotSelectionOverlay) -> None:
+        if self.screenshot_overlay is overlay:
+            self.screenshot_overlay = None
+
+    def _screenshot_selection_cancelled(self) -> None:
+        logging.info("qt_screenshot_selection_cancelled")
+        self.screenshot_overlay = None
+        self.pet.set_state("idle")
+
+    def _screenshot_selection_completed(self, selection) -> None:
+        self.screenshot_overlay = None
+        if not isinstance(selection, QRect) or selection.isEmpty():
+            self.pet.set_state("idle")
+            return
+        selected_rect = QRect(selection)
+        logging.info(
+            "qt_screenshot_selection_completed width=%s height=%s",
+            selected_rect.width(),
+            selected_rect.height(),
+        )
+        self.pet.set_state("loading")
+        self.pet.hide()
+        QTimer.singleShot(
+            180,
+            lambda rect=selected_rect: self._capture_screenshot_preview(rect),
+        )
+
+    def _capture_screenshot_preview(self, selection: QRect) -> None:
+        screen = self.app.screenAt(selection.center()) or self.app.primaryScreen()
+        pixmap = QPixmap()
+        try:
+            if screen is not None:
+                screen_geometry = screen.geometry()
+                local_selection = QRect(selection).translated(-screen_geometry.topLeft())
+                local_selection = local_selection.intersected(
+                    QRect(QPoint(0, 0), screen_geometry.size())
+                )
+                if not local_selection.isEmpty():
+                    pixmap = screen.grabWindow(
+                        0,
+                        local_selection.x(),
+                        local_selection.y(),
+                        local_selection.width(),
+                        local_selection.height(),
+                    )
+        except Exception:
+            logging.exception("qt_screenshot_capture_failed")
+        finally:
+            self.pet.show()
+            self.pet.raise_()
+
+        if pixmap.isNull():
+            self.pet.set_state("idle")
+            logging.warning("qt_screenshot_capture_empty")
+            self._show_bubble(
+                TranslationResult(
+                    "system",
+                    ui_text(self.interface_language, "screenshot_capture_error"),
+                )
+            )
+            return
+
+        preview = ScreenshotPreviewDialog(
+            pixmap,
+            selection.size(),
+            self.interface_language,
+        )
+        preview.selection_rect = QRect(selection)
+        self.screenshot_preview = preview
+        self.current_ocr_pixmap = QPixmap(pixmap)
+        self.current_ocr_selection = QRect(selection)
+        preview.retry_requested.connect(self._retry_screenshot_selection)
+        preview.article_requested.connect(
+            lambda text, current=preview: self._ocr_workspace_article_requested(
+                current,
+                text,
+            )
+        )
+        preview.finished.connect(
+            lambda _result, current=preview: self._clear_screenshot_preview(current)
+        )
+        self._start_screenshot_ocr(preview, pixmap)
+        logging.info(
+            "qt_screenshot_ocr_pending width=%s height=%s",
+            selection.width(),
+            selection.height(),
+        )
+
+    @staticmethod
+    def _pixmap_png_bytes(pixmap: QPixmap) -> bytes:
+        data = QByteArray()
+        buffer = QBuffer(data)
+        if not buffer.open(QIODevice.OpenModeFlag.WriteOnly):
+            return b""
+        try:
+            if not pixmap.save(buffer, "PNG"):
+                return b""
+        finally:
+            buffer.close()
+        return bytes(data)
+
+    def _start_screenshot_ocr(
+        self,
+        preview: ScreenshotPreviewDialog,
+        pixmap: QPixmap,
+    ) -> None:
+        preview.set_ocr_loading()
+        png_bytes = self._pixmap_png_bytes(pixmap)
+        if not png_bytes:
+            preview.set_ocr_error("The screenshot could not be encoded for local OCR.")
+            return
+        languages = [self.primary_language, self.secondary_language]
+        languages.extend(
+            language for language in SUPPORTED_LANGUAGES if language not in languages
+        )
+        logging.info(
+            "qt_screenshot_ocr_started backend=%s bytes=%s",
+            self.ocr_backend.name,
+            len(png_bytes),
+        )
+
+        def worker() -> None:
+            try:
+                result = self.ocr_backend.recognize_png(png_bytes, languages)
+                self.ocr_bridge.succeeded.emit(preview, result)
+            except Exception as exc:
+                logging.exception("qt_screenshot_ocr_failed backend=%s", self.ocr_backend.name)
+                self.ocr_bridge.failed.emit(preview, str(exc))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _screenshot_ocr_succeeded(
+        self,
+        preview: ScreenshotPreviewDialog,
+        result: OcrResult,
+    ) -> None:
+        if self.screenshot_preview is not preview:
+            logging.info("qt_screenshot_ocr_stale_result_ignored")
+            return
+        preview.set_ocr_result(result)
+        route, source_language, unit_count = classify_ocr_route(result.text)
+        workspace_kind = (
+            ocr_workspace_kind(result.text)
+            if route == "workspace"
+            else ""
+        )
+        history_route = "risk" if workspace_kind == "risk" else route
+        self._remember_latest_ocr_recognition(
+            result.text,
+            history_route,
+            unit_count,
+        )
+        logging.info(
+            "qt_screenshot_ocr_success backend=%s chars=%s lines=%s confidence=%.3f route=%s language=%s units=%s",
+            result.backend,
+            len(result.text),
+            result.line_count,
+            result.confidence,
+            route,
+            source_language,
+            unit_count,
+        )
+        self.pet.play_success()
+        if route == "workspace":
+            preview.configure_workspace(workspace_kind)
+            logging.info(
+                "qt_screenshot_workspace_classified kind=%s chars=%s language=%s units=%s api_allowed=%s",
+                workspace_kind,
+                len(result.text),
+                source_language,
+                unit_count,
+                workspace_kind == "article",
+            )
+            self._show_screenshot_preview(preview)
+            return
+
+        if self.screenshot_preview is preview:
+            self.screenshot_preview = None
+        if route == "quick":
+            self._open_ocr_quick(result.text, unit_count)
+        else:
+            self._open_ocr_detail(result.text, unit_count)
+        # Keep the captured image context alive while the routed window opens.
+        # The hidden review dialog's finished handler only clears that context
+        # when no quick/detail window exists.
+        preview.close()
+        preview.deleteLater()
+
+    def _screenshot_ocr_failed(
+        self,
+        preview: ScreenshotPreviewDialog,
+        message: str,
+    ) -> None:
+        if self.screenshot_preview is not preview:
+            logging.info("qt_screenshot_ocr_stale_error_ignored")
+            return
+        preview.set_ocr_error(message)
+        self.pet.set_state("error")
+        self._show_screenshot_preview(preview)
+
+    def _show_screenshot_preview(self, preview: ScreenshotPreviewDialog) -> None:
+        preview.show()
+        self._position_ocr_dialog(preview, self.current_ocr_selection)
+        preview.raise_()
+        preview.activateWindow()
+        logging.info(
+            "qt_screenshot_workspace_shown kind=%s",
+            preview.workspace_kind,
+        )
+
+    def _position_ocr_dialog(self, dialog: QWidget, selection: QRect) -> None:
+        screen = self.app.screenAt(selection.center()) or self.app.primaryScreen()
+        if screen is None:
+            return
+        available = screen.availableGeometry()
+        dialog.adjustSize()
+        width = max(dialog.width(), dialog.sizeHint().width())
+        height = max(dialog.height(), dialog.sizeHint().height())
+        gap = 14
+        x = selection.right() + gap
+        if x + width > available.right():
+            x = selection.left() - width - gap
+        if x < available.left():
+            x = available.right() - width
+        y = selection.bottom() + gap
+        if y + height > available.bottom():
+            y = selection.top() - height - gap
+        x = min(max(x, available.left()), max(available.left(), available.right() - width))
+        y = min(max(y, available.top()), max(available.top(), available.bottom() - height))
+        dialog.move(x, y)
+
+    def _open_ocr_quick(
+        self,
+        text: str,
+        unit_count: int,
+        restored_result: TranslationResult | None = None,
+        restored_error: str = "",
+    ) -> None:
+        previous = self.ocr_quick_dialog
+        dialog = OcrQuickDialog(text, unit_count, self.interface_language)
+        self.ocr_quick_dialog = dialog
+        dialog.detail_requested.connect(
+            lambda source, current=dialog: self._ocr_quick_detail_requested(current, source)
+        )
+        dialog.text_saved.connect(
+            lambda source, current=dialog: self._ocr_quick_text_saved(current, source)
+        )
+        dialog.retry_requested.connect(self._retry_screenshot_selection)
+        dialog.translation_retry_requested.connect(
+            lambda source, current=dialog: self._retry_ocr_quick_translation(
+                current,
+                source,
+            )
+        )
+        dialog.content_size_changed.connect(
+            lambda current=dialog: self._reposition_ocr_quick(current)
+        )
+        dialog.finished.connect(
+            lambda _result, current=dialog: self._clear_ocr_quick_dialog(current)
+        )
+        if previous is not None:
+            previous.close()
+        dialog.show()
+        self._position_ocr_dialog(dialog, self.current_ocr_selection)
+        dialog.raise_()
+        logging.info("qt_ocr_quick_window_shown units=%s", unit_count)
+        if restored_result is not None:
+            dialog.set_translation_result(restored_result.text)
+        elif restored_error:
+            dialog.set_translation_error(restored_error)
+        else:
+            self._start_ocr_quick_translation(dialog, text)
+
+    def _reposition_ocr_quick(self, dialog: OcrQuickDialog) -> None:
+        if self.ocr_quick_dialog is dialog and dialog.isVisible():
+            self._position_ocr_dialog(dialog, self.current_ocr_selection)
+
+    def _start_ocr_quick_translation(
+        self,
+        dialog: OcrQuickDialog,
+        text: str,
+    ) -> None:
+        if self.ocr_quick_dialog is not dialog:
+            return
+        route, source_language, _unit_count = classify_ocr_route(text)
+        if route != "quick":
+            return
+        target_language = choose_target_language(
+            source_language,
+            self.primary_language,
+            self.secondary_language,
+        )
+        support_language = choose_support_language(
+            source_language,
+            self.primary_language,
+            self.secondary_language,
+            target_language,
+        )
+        mode = translation_mode_for(
+            source_language,
+            target_language,
+            support_language,
+        )
+        request_key = (mode, text)
+        self.current_ocr_quick_request = request_key
+        cached_result = self.result_cache.get(request_key)
+        if cached_result is not None:
+            logging.info("qt_ocr_quick_cache_hit mode=%s chars=%s", mode, len(text))
+            self._show_cached_success()
+            dialog.set_translation_result(cached_result.text)
+            self._remember_latest_ocr_translation(
+                text,
+                "quick",
+                cached_result,
+            )
+            return
+
+        dialog.set_translation_loading()
+        if not self._begin_operation(mode, text):
+            logging.info("qt_ocr_quick_joined_active mode=%s chars=%s", mode, len(text))
+            return
+        logging.info(
+            "qt_ocr_quick_translation_requested mode=%s model=%s chars=%s",
+            mode,
+            self.client.model,
+            len(text),
+        )
+        threading.Thread(
+            target=self._perform_ocr_quick_translation,
+            args=(mode, text),
+            daemon=True,
+        ).start()
+
+    def _perform_ocr_quick_translation(self, mode: str, source_text: str) -> None:
+        try:
+            result = self.client.translate(source_text, mode)
+            if result.cacheable:
+                self.result_cache[(mode, source_text)] = result
+            else:
+                logging.warning(
+                    "qt_ocr_quick_result_not_cached mode=%s chars=%s",
+                    mode,
+                    len(source_text),
+                )
+            self.ocr_quick_translation_bridge.succeeded.emit(
+                mode,
+                source_text,
+                result,
+            )
+        except Exception as exc:
+            logging.exception("qt_ocr_quick_translation_failed mode=%s", mode)
+            self.ocr_quick_translation_bridge.failed.emit(
+                mode,
+                source_text,
+                self._friendly_error_text(exc),
+            )
+
+    def _ocr_quick_translation_succeeded(
+        self,
+        mode: str,
+        source_text: str,
+        result: TranslationResult,
+    ) -> None:
+        if not self._finish_operation(mode, source_text, "success"):
+            return
+        request_key = (mode, source_text)
+        if (
+            self.current_ocr_quick_request == request_key
+            and self.ocr_quick_dialog is not None
+        ):
+            self.ocr_quick_dialog.set_translation_result(result.text)
+        self._remember_latest_ocr_translation(
+            source_text,
+            "quick",
+            result,
+        )
+        if (
+            self.current_ocr_detail_request == request_key
+            and self.ocr_detail_dialog is not None
+        ):
+            self.ocr_detail_dialog.set_translation_result(result.text)
+        if request_key in self.pending_standard_translations:
+            self.pending_standard_translations.discard(request_key)
+            self._show_bubble(result)
+            self._notify_result(result)
+        logging.info(
+            "qt_ocr_quick_translation_success mode=%s chars=%s",
+            mode,
+            len(result.text),
+        )
+
+    def _ocr_quick_translation_failed(
+        self,
+        mode: str,
+        source_text: str,
+        message: str,
+    ) -> None:
+        if not self._finish_operation(mode, source_text, "error"):
+            return
+        request_key = (mode, source_text)
+        if (
+            self.current_ocr_quick_request == request_key
+            and self.ocr_quick_dialog is not None
+        ):
+            self.ocr_quick_dialog.set_translation_error(message)
+        self._remember_latest_ocr_error(source_text, "quick", message)
+        if (
+            self.current_ocr_detail_request == request_key
+            and self.ocr_detail_dialog is not None
+        ):
+            self.ocr_detail_dialog.set_translation_error(message)
+        if request_key in self.pending_standard_translations:
+            self.pending_standard_translations.discard(request_key)
+            self._show_bubble(TranslationResult("error", message))
+        QTimer.singleShot(5000, self._restore_pet_after_error)
+
+    def _retry_ocr_quick_translation(
+        self,
+        dialog: OcrQuickDialog,
+        source_text: str,
+    ) -> None:
+        if self.ocr_quick_dialog is dialog:
+            self._start_ocr_quick_translation(dialog, source_text)
+
+    def _open_ocr_detail(
+        self,
+        text: str,
+        unit_count: int,
+        restored_result: TranslationResult | None = None,
+        restored_error: str = "",
+    ) -> None:
+        if self.ocr_detail_dialog is not None:
+            self.ocr_detail_dialog.close()
+        self.current_ocr_detail_request = None
+        dialog = OcrDetailDialog(text, unit_count, self.interface_language)
+        self.ocr_detail_dialog = dialog
+        dialog.retry_requested.connect(self._retry_screenshot_selection)
+        dialog.translation_requested.connect(
+            lambda source, current=dialog: self._start_ocr_detail_translation(
+                current,
+                source,
+            )
+        )
+        dialog.translation_retry_requested.connect(
+            lambda source, current=dialog: self._start_ocr_detail_translation(
+                current,
+                source,
+            )
+        )
+        dialog.finished.connect(
+            lambda _result, current=dialog: self._clear_ocr_detail_dialog(current)
+        )
+        dialog.show()
+        self._position_ocr_dialog(dialog, self.current_ocr_selection)
+        dialog.raise_()
+        dialog.activateWindow()
+        if restored_result is not None:
+            dialog.set_translation_result(restored_result.text)
+        elif restored_error:
+            dialog.set_translation_error(restored_error)
+        if self.ocr_quick_dialog is not None:
+            quick = self.ocr_quick_dialog
+            self.ocr_quick_dialog = None
+            self.current_ocr_quick_request = None
+            quick.close()
+        logging.info("qt_ocr_detail_window_shown units=%s", unit_count)
+
+    def _start_ocr_detail_translation(
+        self,
+        dialog: OcrDetailDialog,
+        text: str,
+    ) -> None:
+        if self.ocr_detail_dialog is not dialog:
+            return
+        route, source_language, unit_count = classify_ocr_route(text)
+        self._remember_latest_ocr_recognition(text, route, unit_count)
+        if route == "workspace":
+            logging.info(
+                "qt_ocr_detail_review_rerouted route=workspace units=%s",
+                unit_count,
+            )
+            self._open_ocr_workspace_for_text(text)
+            if self.ocr_detail_dialog is dialog:
+                dialog.set_translation_error(
+                    ui_text(self.interface_language, "error_generic")
+                )
+            return
+
+        target_language = choose_target_language(
+            source_language,
+            self.primary_language,
+            self.secondary_language,
+        )
+        support_language = choose_support_language(
+            source_language,
+            self.primary_language,
+            self.secondary_language,
+            target_language,
+        )
+        mode = (
+            f"paragraph_{source_language}_{target_language}"
+            f"_aux_{support_language}"
+        )
+        request_key = (mode, text)
+        self.current_ocr_detail_request = request_key
+        cached_result = self.result_cache.get(request_key)
+        if cached_result is not None:
+            logging.info("qt_ocr_detail_cache_hit mode=%s chars=%s", mode, len(text))
+            self._show_cached_success()
+            dialog.set_translation_result(cached_result.text)
+            self._remember_latest_ocr_translation(
+                text,
+                "detail",
+                cached_result,
+            )
+            return
+
+        dialog.set_translation_loading()
+        if not self._begin_operation(mode, text):
+            logging.info("qt_ocr_detail_joined_active mode=%s chars=%s", mode, len(text))
+            return
+        logging.info(
+            "qt_ocr_detail_translation_requested mode=%s model=%s chars=%s units=%s",
+            mode,
+            self.client.model,
+            len(text),
+            unit_count,
+        )
+        threading.Thread(
+            target=self._perform_ocr_detail_translation,
+            args=(mode, text),
+            daemon=True,
+        ).start()
+
+    def _perform_ocr_detail_translation(self, mode: str, source_text: str) -> None:
+        try:
+            result = self.client.translate(source_text, mode)
+            if result.cacheable:
+                self.result_cache[(mode, source_text)] = result
+            else:
+                logging.warning(
+                    "qt_ocr_detail_result_not_cached mode=%s chars=%s",
+                    mode,
+                    len(source_text),
+                )
+            self.ocr_detail_translation_bridge.succeeded.emit(
+                mode,
+                source_text,
+                result,
+            )
+        except Exception as exc:
+            logging.exception("qt_ocr_detail_translation_failed mode=%s", mode)
+            self.ocr_detail_translation_bridge.failed.emit(
+                mode,
+                source_text,
+                self._friendly_error_text(exc),
+            )
+
+    def _ocr_detail_translation_succeeded(
+        self,
+        mode: str,
+        source_text: str,
+        result: TranslationResult,
+    ) -> None:
+        if not self._finish_operation(mode, source_text, "success"):
+            return
+        request_key = (mode, source_text)
+        if (
+            self.current_ocr_detail_request == request_key
+            and self.ocr_detail_dialog is not None
+        ):
+            self.ocr_detail_dialog.set_translation_result(result.text)
+        self._remember_latest_ocr_translation(
+            source_text,
+            "detail",
+            result,
+        )
+        if request_key in self.pending_standard_translations:
+            self.pending_standard_translations.discard(request_key)
+            self._show_bubble(result)
+            self._notify_result(result)
+        logging.info(
+            "qt_ocr_detail_translation_success mode=%s chars=%s",
+            mode,
+            len(result.text),
+        )
+
+    def _ocr_detail_translation_failed(
+        self,
+        mode: str,
+        source_text: str,
+        message: str,
+    ) -> None:
+        if not self._finish_operation(mode, source_text, "error"):
+            return
+        request_key = (mode, source_text)
+        if (
+            self.current_ocr_detail_request == request_key
+            and self.ocr_detail_dialog is not None
+        ):
+            self.ocr_detail_dialog.set_translation_error(message)
+        self._remember_latest_ocr_error(source_text, "detail", message)
+        if request_key in self.pending_standard_translations:
+            self.pending_standard_translations.discard(request_key)
+            self._show_bubble(TranslationResult("error", message))
+        QTimer.singleShot(5000, self._restore_pet_after_error)
+
+    def _ocr_quick_detail_requested(
+        self,
+        dialog: OcrQuickDialog,
+        text: str,
+    ) -> None:
+        if self.ocr_quick_dialog is not dialog:
+            return
+        source_language = detect_text_language(text)
+        unit_count = (
+            count_source_units(text, source_language)
+            if source_language in SUPPORTED_LANGUAGES
+            else 0
+        )
+        self._remember_latest_ocr_recognition(text, "detail", unit_count)
+        self._open_ocr_detail(text, unit_count)
+
+    def _ocr_quick_text_saved(
+        self,
+        dialog: OcrQuickDialog,
+        text: str,
+    ) -> None:
+        if self.ocr_quick_dialog is not dialog:
+            return
+        route, _language, unit_count = classify_ocr_route(text)
+        self._remember_latest_ocr_recognition(text, route, unit_count)
+        logging.info("qt_ocr_review_rerouted route=%s units=%s", route, unit_count)
+        if route == "detail":
+            self._open_ocr_detail(text, unit_count)
+        elif route == "workspace":
+            self._open_ocr_workspace_for_text(text)
+        else:
+            self._open_ocr_quick(text, unit_count)
+
+    def _open_ocr_workspace_for_text(self, text: str) -> None:
+        if self.current_ocr_pixmap.isNull():
+            return
+        preview = ScreenshotPreviewDialog(
+            self.current_ocr_pixmap,
+            self.current_ocr_selection.size(),
+            self.interface_language,
+        )
+        preview.selection_rect = QRect(self.current_ocr_selection)
+        line_count = len([line for line in text.splitlines() if line.strip()])
+        preview.set_ocr_result(
+            OcrResult(
+                text=text,
+                confidence=0.0,
+                line_count=line_count,
+                backend="manual-review",
+            )
+        )
+        preview.configure_workspace(ocr_workspace_kind(text))
+        preview.retry_requested.connect(self._retry_screenshot_selection)
+        preview.article_requested.connect(
+            lambda source, current=preview: self._ocr_workspace_article_requested(
+                current,
+                source,
+            )
+        )
+        preview.finished.connect(
+            lambda _result, current=preview: self._clear_screenshot_preview(current)
+        )
+        self.screenshot_preview = preview
+        if self.ocr_quick_dialog is not None:
+            quick = self.ocr_quick_dialog
+            self.ocr_quick_dialog = None
+            self.current_ocr_quick_request = None
+            quick.close()
+        if self.ocr_detail_dialog is not None:
+            detail = self.ocr_detail_dialog
+            self.ocr_detail_dialog = None
+            self.current_ocr_detail_request = None
+            detail.close()
+        self._show_screenshot_preview(preview)
+
+    def _prepare_article_context(self, source_text: str, source_language: str) -> None:
+        target_language = choose_target_language(
+            source_language,
+            self.primary_language,
+            self.secondary_language,
+        )
+        support_language = choose_support_language(
+            source_language,
+            self.primary_language,
+            self.secondary_language,
+            target_language,
+        )
+        if self.article_panel is not None:
+            self.article_panel.close()
+        self.current_text = ""
+        self.current_word_count = 0
+        self.current_source_language = source_language
+        self.current_target_language = target_language
+        self.current_support_language = support_language
+        self.current_article_text = source_text[:ARTICLE_INPUT_MAX_CHARS]
+        self.current_article_word_count = count_source_units(
+            self.current_article_text,
+            source_language,
+        )
+        self.current_article_source_language = source_language
+        self.current_article_target_language = target_language
+        self.current_article_support_language = support_language
+        self.current_article_overview_mode = (
+            f"article_overview_{source_language}_{target_language}_aux_{support_language}"
+        )
+        self.current_article_translation_mode = (
+            f"article_translation_{source_language}_{target_language}"
+        )
+        self.current_article_difficulty_mode = (
+            f"article_difficulty_{source_language}_{target_language}_aux_{support_language}"
+        )
+        self.current_profile_stale = False
+
+    def _ocr_workspace_article_requested(
+        self,
+        preview: ScreenshotPreviewDialog,
+        text: str,
+    ) -> None:
+        if self.screenshot_preview is not preview:
+            return
+        route, source_language, unit_count = classify_ocr_route(text)
+        kind = ocr_workspace_kind(text)
+        if kind == "risk":
+            preview.configure_workspace("risk")
+            self._remember_latest_ocr_recognition(text, "risk", 0)
+            logging.warning(
+                "qt_ocr_workspace_article_blocked reason=risk chars=%s api_called=false",
+                len(text),
+            )
+            return
+        if route != "workspace":
+            self._remember_latest_ocr_recognition(text, route, unit_count)
+            logging.info(
+                "qt_ocr_workspace_rerouted route=%s chars=%s units=%s",
+                route,
+                len(text),
+                unit_count,
+            )
+            preview.accept()
+            if route == "quick":
+                self._open_ocr_quick(text, unit_count)
+            else:
+                self._open_ocr_detail(text, unit_count)
+            return
+
+        self._prepare_article_context(text, source_language)
+        self._remember_latest_ocr_recognition(text, "article", unit_count)
+        logging.info(
+            "qt_ocr_article_confirmed language=%s target=%s support=%s chars=%s units=%s",
+            source_language,
+            self.current_article_target_language,
+            self.current_article_support_language,
+            len(text),
+            unit_count,
+        )
+        preview.accept()
+        QTimer.singleShot(0, self._open_article_panel)
+
+    def _clear_ocr_quick_dialog(self, dialog: OcrQuickDialog) -> None:
+        if self.ocr_quick_dialog is dialog:
+            self.ocr_quick_dialog = None
+            self.current_ocr_quick_request = None
+        if (
+            self.ocr_quick_dialog is None
+            and self.ocr_detail_dialog is None
+            and self.screenshot_preview is None
+        ):
+            self._clear_ocr_context()
+
+    def _clear_ocr_detail_dialog(self, dialog: OcrDetailDialog) -> None:
+        if self.ocr_detail_dialog is dialog:
+            self.ocr_detail_dialog = None
+            self.current_ocr_detail_request = None
+        if self.ocr_quick_dialog is None and self.screenshot_preview is None:
+            self._clear_ocr_context()
+
+    def _clear_ocr_context(self) -> None:
+        self.current_ocr_pixmap = QPixmap()
+        self.current_ocr_selection = QRect()
+
+    def _retry_screenshot_selection(self) -> None:
+        QTimer.singleShot(0, self._start_screenshot_selection)
+
+    def _clear_screenshot_preview(self, preview: ScreenshotPreviewDialog) -> None:
+        if self.screenshot_preview is preview:
+            self.screenshot_preview = None
+        if self.ocr_quick_dialog is None and self.ocr_detail_dialog is None:
+            self._clear_ocr_context()
 
     def _refresh_language_settings(self, show_message: bool = True) -> None:
         self.interface_language = effective_interface_language(
@@ -1770,6 +4009,40 @@ class QtDeskPet(QObject):
         self.interface_language_mode = mode
         self._refresh_language_settings()
 
+    def _set_translation_model(self, model: str) -> None:
+        if model not in AVAILABLE_MODELS or model == self.translation_model:
+            return
+        if self.active_operations:
+            self.pet.set_translation_model(self.translation_model)
+            self._show_bubble(
+                TranslationResult(
+                    "system",
+                    ui_text(self.interface_language, "model_busy"),
+                )
+            )
+            return
+
+        self.translation_model = model
+        self.client.model = model
+        self.pet.set_translation_model(model)
+        self.result_cache.clear()
+        self.latest_ocr_is_most_recent = False
+        if self.current_text or self.current_article_text:
+            self.current_profile_stale = True
+        self._persist_language_settings()
+        self.pet.note_activity("translation_model")
+        logging.info("qt_translation_model_changed model=%s cache_cleared", model)
+        self._show_bubble(
+            TranslationResult(
+                "system",
+                ui_text(
+                    self.interface_language,
+                    "model_changed",
+                    model=localized_model_name(model, self.interface_language),
+                ),
+            )
+        )
+
     def _poll_native_clipboard(self) -> None:
         try:
             change_count = int(self.native_pasteboard.changeCount())
@@ -1823,6 +4096,7 @@ class QtDeskPet(QObject):
             return
         self.last_clipboard_text = candidate
         self.last_trigger_at = now
+        self.latest_ocr_is_most_recent = False
         target_language = choose_target_language(
             source_language,
             self.primary_language,
@@ -1858,26 +4132,7 @@ class QtDeskPet(QObject):
         )
 
         if unit_count > paragraph_limit:
-            if self.article_panel is not None:
-                self.article_panel.close()
-            self.current_text = ""
-            self.current_word_count = 0
-            self.current_article_text = candidate[:ARTICLE_INPUT_MAX_CHARS]
-            self.current_article_word_count = count_source_units(
-                self.current_article_text, source_language
-            )
-            self.current_article_source_language = source_language
-            self.current_article_target_language = target_language
-            self.current_article_support_language = support_language
-            self.current_article_overview_mode = (
-                f"article_overview_{source_language}_{target_language}_aux_{support_language}"
-            )
-            self.current_article_translation_mode = (
-                f"article_translation_{source_language}_{target_language}"
-            )
-            self.current_article_difficulty_mode = (
-                f"article_difficulty_{source_language}_{target_language}_aux_{support_language}"
-            )
+            self._prepare_article_context(candidate, source_language)
             self.pet.set_state("loading" if self.active_operations else "idle")
             self._show_bubble(
                 TranslationResult(
@@ -1941,6 +4196,7 @@ class QtDeskPet(QObject):
             return
 
         if not self._begin_operation(mode, text):
+            self.pending_standard_translations.add((mode, text))
             return
         if is_quick_translation_mode(mode):
             self._show_bubble(
@@ -1973,6 +4229,12 @@ class QtDeskPet(QObject):
             self._show_bubble(
                 TranslationResult("system", full_loading[self.interface_language])
             )
+        logging.info(
+            "qt_translation_requested mode=%s model=%s chars=%s",
+            mode,
+            self.client.model,
+            len(text),
+        )
         threading.Thread(target=self._perform_translation, args=(text, mode), daemon=True).start()
 
     def _perform_translation(self, text: str, mode: str) -> None:
@@ -2272,12 +4534,48 @@ class QtDeskPet(QObject):
         )
         if not self._finish_operation(result.mode, source_text, "success"):
             return
+        request_key = (result.mode, source_text)
+        self.pending_standard_translations.discard(request_key)
+        if (
+            self.current_ocr_quick_request == request_key
+            and self.ocr_quick_dialog is not None
+        ):
+            self.ocr_quick_dialog.set_translation_result(result.text)
+            self._remember_latest_ocr_translation(
+                source_text,
+                "quick",
+                result,
+            )
+        if (
+            self.current_ocr_detail_request == request_key
+            and self.ocr_detail_dialog is not None
+        ):
+            self.ocr_detail_dialog.set_translation_result(result.text)
+            self._remember_latest_ocr_translation(
+                source_text,
+                "detail",
+                result,
+            )
         self._show_bubble(result)
         self._notify_result(result)
 
     def _translation_failed(self, mode: str, source_text: str, message: str) -> None:
         if not self._finish_operation(mode, source_text, "error"):
             return
+        request_key = (mode, source_text)
+        self.pending_standard_translations.discard(request_key)
+        if (
+            self.current_ocr_quick_request == request_key
+            and self.ocr_quick_dialog is not None
+        ):
+            self.ocr_quick_dialog.set_translation_error(message)
+            self._remember_latest_ocr_error(source_text, "quick", message)
+        if (
+            self.current_ocr_detail_request == request_key
+            and self.ocr_detail_dialog is not None
+        ):
+            self.ocr_detail_dialog.set_translation_error(message)
+            self._remember_latest_ocr_error(source_text, "detail", message)
         self._show_bubble(TranslationResult("error", message))
         QTimer.singleShot(5000, self._restore_pet_after_error)
 
@@ -2293,6 +4591,8 @@ class QtDeskPet(QObject):
             return ui_text(self.interface_language, "error_key")
         if "nodename nor servname" in text or "name or service not known" in text:
             return ui_text(self.interface_language, "error_network")
+        if "incomplete translation response" in text:
+            return ui_text(self.interface_language, "error_incomplete")
         return ui_text(self.interface_language, "error_generic")
 
     def _localized_paragraph_offer(self, count: int, source_language: str) -> str:
@@ -2342,8 +4642,168 @@ class QtDeskPet(QObject):
         )
         return True
 
+    def _remember_latest_ocr_recognition(
+        self,
+        source_text: str,
+        route: str,
+        unit_count: int,
+    ) -> None:
+        self.latest_ocr_text = source_text
+        self.latest_ocr_route = route
+        self.latest_ocr_unit_count = unit_count
+        self.latest_ocr_result = None
+        self.latest_ocr_error = ""
+        self.latest_ocr_selection = QRect(self.current_ocr_selection)
+        self.latest_ocr_is_most_recent = True
+        logging.info(
+            "qt_ocr_history_source_updated route=%s chars=%s units=%s",
+            route,
+            len(source_text),
+            unit_count,
+        )
+
+    def _remember_latest_ocr_translation(
+        self,
+        source_text: str,
+        route: str,
+        result: TranslationResult,
+    ) -> None:
+        if self.latest_ocr_text != source_text:
+            return
+        self.latest_ocr_route = route
+        self.latest_ocr_result = result
+        self.latest_ocr_error = ""
+        logging.info(
+            "qt_ocr_history_updated route=%s source_chars=%s result_chars=%s",
+            route,
+            len(source_text),
+            len(result.text),
+        )
+
+    def _remember_latest_ocr_error(
+        self,
+        source_text: str,
+        route: str,
+        message: str,
+    ) -> None:
+        if self.latest_ocr_text != source_text:
+            return
+        self.latest_ocr_route = route
+        self.latest_ocr_result = None
+        self.latest_ocr_error = message
+        logging.info(
+            "qt_ocr_history_error_updated route=%s source_chars=%s",
+            route,
+            len(source_text),
+        )
+
+    def _restore_latest_ocr_result(self) -> bool:
+        if not self.latest_ocr_is_most_recent or not self.latest_ocr_text:
+            return False
+
+        if self.latest_ocr_route == "quick":
+            if self.ocr_quick_dialog is not None:
+                self.ocr_quick_dialog.show()
+                self.ocr_quick_dialog.raise_()
+                self.ocr_quick_dialog.activateWindow()
+            else:
+                self.current_ocr_selection = QRect(self.latest_ocr_selection)
+                self._open_ocr_quick(
+                    self.latest_ocr_text,
+                    self.latest_ocr_unit_count,
+                    restored_result=self.latest_ocr_result,
+                    restored_error=self.latest_ocr_error,
+                )
+            logging.info(
+                "qt_ocr_history_restored route=quick chars=%s has_result=%s",
+                len(self.latest_ocr_text),
+                self.latest_ocr_result is not None,
+            )
+            return True
+
+        if self.latest_ocr_route == "detail":
+            if self.ocr_detail_dialog is not None:
+                self.ocr_detail_dialog.show()
+                self.ocr_detail_dialog.raise_()
+                self.ocr_detail_dialog.activateWindow()
+            else:
+                self.current_ocr_selection = QRect(self.latest_ocr_selection)
+                self._open_ocr_detail(
+                    self.latest_ocr_text,
+                    self.latest_ocr_unit_count,
+                    restored_result=self.latest_ocr_result,
+                    restored_error=self.latest_ocr_error,
+                )
+            logging.info(
+                "qt_ocr_history_restored route=detail chars=%s has_result=%s",
+                len(self.latest_ocr_text),
+                self.latest_ocr_result is not None,
+            )
+            return True
+
+        if self.latest_ocr_route == "article":
+            if self.article_panel is not None:
+                self.article_panel.show()
+                self.article_panel.raise_()
+                self.article_panel.activateWindow()
+            else:
+                source_language = detect_text_language(self.latest_ocr_text)
+                if source_language in SUPPORTED_LANGUAGES:
+                    self._prepare_article_context(
+                        self.latest_ocr_text,
+                        source_language,
+                    )
+                    self._open_article_panel()
+            logging.info(
+                "qt_ocr_history_restored route=article chars=%s",
+                len(self.latest_ocr_text),
+            )
+            return True
+
+        if self.latest_ocr_route == "workspace":
+            if self.screenshot_preview is not None:
+                self.screenshot_preview.show()
+                self.screenshot_preview.raise_()
+                self.screenshot_preview.activateWindow()
+            else:
+                self._show_bubble(
+                    TranslationResult(
+                        "system",
+                        ui_text(
+                            self.interface_language,
+                            "ocr_workspace_history_pending",
+                        ),
+                    )
+                )
+            logging.info(
+                "qt_ocr_history_restore_deferred route=workspace chars=%s",
+                len(self.latest_ocr_text),
+            )
+            return True
+
+        if self.latest_ocr_route == "risk":
+            self._show_bubble(
+                TranslationResult(
+                    "system",
+                    ui_text(
+                        self.interface_language,
+                        "ocr_risk_history_blocked",
+                    ),
+                )
+            )
+            logging.info(
+                "qt_ocr_history_restore_blocked route=risk chars=%s",
+                len(self.latest_ocr_text),
+            )
+            return True
+
+        return False
+
     def _show_demo(self) -> None:
         if self._block_stale_profile():
+            return
+        restore_ocr = getattr(self, "_restore_latest_ocr_result", None)
+        if callable(restore_ocr) and restore_ocr():
             return
         if self.current_article_text:
             self._open_article_panel()
@@ -2351,18 +4811,19 @@ class QtDeskPet(QObject):
         if self.current_text:
             self._request_explain()
             return
-        self.current_text = "demo"
-        self.current_source_language = "en"
         self._show_bubble(
             TranslationResult(
-                "quick",
-                "1. 有趣的是，香料甚至赋予地方菜肴个性。\n2. 香料塑造地方菜特色。\n\n提示：复制英文后，可点“再解释一下”或双击桌宠。",
+                "system",
+                ui_text(self.interface_language, "no_explain"),
             )
         )
 
     def _show_bubble(self, result: TranslationResult) -> None:
+        self.bubble_timer.stop()
         if self.bubble is not None:
-            self.bubble.close()
+            previous_bubble = self.bubble
+            self.bubble = None
+            previous_bubble.close()
         has_source = bool(self.current_text or self.current_article_text)
         source_word_count = self.current_word_count or self.current_article_word_count
         self.bubble = BubbleWidget(
@@ -2374,6 +4835,8 @@ class QtDeskPet(QObject):
         self.bubble.explain_requested.connect(self._request_explain)
         self.bubble.full_translation_requested.connect(self._request_full_translation)
         self.bubble.article_requested.connect(self._open_article_panel)
+        self.bubble.hover_entered.connect(self._pause_reading_bubble_timeout)
+        self.bubble.hover_left.connect(self._resume_reading_bubble_timeout)
         self.bubble.adjustSize()
 
         screen = self.app.primaryScreen().availableGeometry()
@@ -2383,8 +4846,6 @@ class QtDeskPet(QObject):
         self.bubble.show()
         self.bubble.raise_()
         duration_ms = self._bubble_duration_ms(result)
-        if is_quick_translation_mode(result.mode) and self.current_text:
-            duration_ms = max(duration_ms, 6000)
         logging.info(
             "qt_bubble_duration mode=%s chars=%s duration_ms=%s",
             result.mode,
@@ -2392,6 +4853,35 @@ class QtDeskPet(QObject):
             duration_ms,
         )
         self.bubble_timer.start(duration_ms)
+
+    @staticmethod
+    def _bubble_supports_hover_hold(result: TranslationResult) -> bool:
+        return bool(
+            is_quick_translation_mode(result.mode)
+            or result.mode == "explain"
+            or result.mode == "paragraph"
+            or multilingual_mode_profile(result.mode, "paragraph")
+            or result.mode == "full"
+            or multilingual_pair_profile(result.mode, "full")
+        )
+
+    def _pause_reading_bubble_timeout(self, bubble: BubbleWidget) -> None:
+        if bubble is not self.bubble or not self._bubble_supports_hover_hold(bubble.result):
+            return
+        self.bubble_timer.stop()
+        logging.info(
+            "qt_reading_bubble_hover_enter mode=%s timeout_paused",
+            bubble.result.mode,
+        )
+
+    def _resume_reading_bubble_timeout(self, bubble: BubbleWidget) -> None:
+        if bubble is not self.bubble or not self._bubble_supports_hover_hold(bubble.result):
+            return
+        self.bubble_timer.start(3000)
+        logging.info(
+            "qt_reading_bubble_hover_leave mode=%s duration_ms=3000",
+            bubble.result.mode,
+        )
 
     def _request_explain(self) -> None:
         if self._block_stale_profile():
@@ -2554,9 +5044,11 @@ class QtDeskPet(QObject):
         return 3000 if len(result.text) <= 60 else 5000
 
     def _dismiss_bubble(self) -> None:
+        self.bubble_timer.stop()
         if self.bubble is not None:
-            self.bubble.close()
+            bubble = self.bubble
             self.bubble = None
+            bubble.close()
 
     def _notify_result(self, result: TranslationResult) -> None:
         if sys.platform != "darwin" or result.mode == "system":
