@@ -1,10 +1,10 @@
 # Windows 转移与上传说明
 
-这份说明对应 Language Pet v3.2.4。当前交付的是供 Windows 构建和复审的源码包；普通用户最终应接收包含 Python 与依赖的完整 EXE ZIP。
+这份说明对应 Language Pet V3.3 OCR 工作流检查点。当前交付的是供 Windows 构建和复审的源码包；普通用户最终应接收包含 Python 与依赖的完整 EXE ZIP。
 
 ## 1. 从 Mac 转移
 
-建议把 `language-pet-v3.2.4-windows-build-source.zip` 和配套 `.sha256` 校验文件复制到 Windows，核对哈希后再解压到一个普通文件夹，例如：
+建议把 `language-pet-v3.3-checkpoint-windows-build-source.zip` 和配套 `.sha256` 校验文件复制到 Windows，核对哈希后再解压到一个普通文件夹，例如：
 
 ```text
 C:\Users\你的用户名\Documents\LanguagePet
@@ -75,6 +75,10 @@ DEEPSEEK_API_KEY=你的真实key
 
 日志和 Qt 单实例锁默认写入 `%LOCALAPPDATA%\LanguagePet`，不会写入项目目录，也不会进入 Git。锁会在进程异常终止或系统重启后由 Qt 自动识别并恢复。
 
+普通测试者可以双击 `COPY-DIAGNOSTICS.bat`，将最近 160 行日志的脱敏摘要复制到剪贴板后直接粘贴反馈，无需理解日志内容。
+
+当前 Windows 构建可测试复制翻译、详解、文章、多语言、模型与缓存。V3.3 OCR 后端仍只支持 macOS Vision；Windows 上的截图 OCR 不属于本轮验收范围。
+
 ## 6. 构建普通用户版 EXE
 
 源码包只用于开发和复审。向普通用户分发时，在 64 位 Windows 和 Python 3.12 环境中双击：
@@ -83,9 +87,9 @@ DEEPSEEK_API_KEY=你的真实key
 build_windows_exe.bat
 ```
 
-构建完成后发送 `dist\language-pet-v3.2.4-windows-x64.zip`。不要单独发送 `LanguagePet.exe`，也不要把真实 `.env` 或 API key 打进发布包。
+构建完成后发送 `dist\language-pet-v3.3-checkpoint-windows-x64.zip`。不要单独发送 `LanguagePet.exe`，也不要把真实 `.env` 或 API key 打进发布包。
 
-该发布包包含 Python、PySide6、pyperclip 和应用代码。用户完整解压后双击 `LanguagePet.exe` 即可。
+该发布包包含 Python、PySide6、pyperclip、应用代码、测试说明和诊断复制脚本。用户完整解压后双击 `LanguagePet.exe` 即可。
 
 ## 7. 上传 GitHub 前检查
 
@@ -105,4 +109,4 @@ git diff --cached --check
 - 日志、PID 文件；
 - 包含真实 key 的截图。
 
-然后再提交并推送。源码提交和 GitHub Release 推荐统一标记为 `v3.2.4`，避免源码、构建产物和验收记录使用不同版本号。
+然后再提交并推送。当前产物应标记为 `v3.3-checkpoint`，不要误标成已经正式发布的 `v3.3`。

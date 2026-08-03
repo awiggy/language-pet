@@ -31,9 +31,14 @@ class WindowsBuildScriptTests(unittest.TestCase):
                 "language_pet.spec",
                 "LICENSE",
                 "README-WINDOWS.md",
+                "TESTING-WINDOWS.md",
+                "COPY-DIAGNOSTICS.bat",
+                "copy-diagnostics.ps1",
                 "requirements.txt",
                 "requirements-build.txt",
                 "src\\desk_pet_v2.py",
+                "src\\global_hotkey.py",
+                "src\\ocr_backend.py",
                 "src\\qt_desk_pet.py",
             },
         )
@@ -60,6 +65,8 @@ class WindowsBuildScriptTests(unittest.TestCase):
         self.assertIn("import os,zipfile", self.script)
         self.assertNotIn("compress-archive", self.lower_script)
         self.assertIn("README-WINDOWS.md", self.script)
+        self.assertIn("TESTING-WINDOWS.md", self.script)
+        self.assertIn("COPY-DIAGNOSTICS.bat", self.script)
 
     def test_zip_and_full_log_return_to_original_dist_before_cleanup(self) -> None:
         zip_copy = self.script.index(

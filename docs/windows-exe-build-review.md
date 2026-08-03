@@ -1,4 +1,4 @@
-# v3.2.4 Windows EXE 构建与验收清单
+# V3.3 Checkpoint Windows EXE 构建与验收清单
 
 ## 构建
 
@@ -8,7 +8,7 @@
 4. 双击 `build_windows_exe.bat`。
 5. 确认生成：
    - `dist\LanguagePet\LanguagePet.exe`
-   - `dist\language-pet-v3.2.4-windows-x64.zip`
+   - `dist\language-pet-v3.3-checkpoint-windows-x64.zip`
 6. 确认构建输出没有 `.env`、真实 key、Git 历史、日志或 PID。
 
 ## 普通用户场景
@@ -22,13 +22,15 @@
 7. 验收段落完整翻译和文章四页功能。
 8. 将鼠标停在速读和双击解释结果气泡上，确认气泡持续显示；移开后约 3 秒关闭。
 9. 右键退出后重新启动，确认不受旧锁影响。
+10. Windows OCR 尚无本地后端，本轮不验收截图识别；确认其失败不会导致主程序退出即可。
 
 ## 失败与日志
 
 1. 临时把用户配置文件改名，确认重新出现首次配置窗口。
 2. 输入无效 key，确认应用进入可见错误状态而不是消失。
 3. 确认日志文件存在：`%LOCALAPPDATA%\LanguagePet\english-pet-v2.log`。
-4. 保留首次构建终端的完整输出；如果 PyInstaller 失败，不要只发送最后一行。
+4. 双击 `COPY-DIAGNOSTICS.bat`，确认最近日志被复制到剪贴板且常见 key 形态、用户目录已脱敏。
+5. 保留首次构建终端的完整输出；如果 PyInstaller 失败，不要只发送最后一行。
 
 ## 发布
 

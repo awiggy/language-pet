@@ -3,8 +3,8 @@ setlocal EnableExtensions DisableDelayedExpansion
 
 set "ORIGINAL_ROOT=%~dp0"
 set "ORIGINAL_DIST=%~dp0dist"
-set "ZIP_NAME=language-pet-v3.2.4-windows-x64.zip"
-set "LOG_NAME=language-pet-v3.2.4-build.log"
+set "ZIP_NAME=language-pet-v3.3-checkpoint-windows-x64.zip"
+set "LOG_NAME=language-pet-v3.3-checkpoint-build.log"
 
 where py >nul 2>nul
 if errorlevel 1 (
@@ -32,7 +32,7 @@ if exist "%BUILD_ROOT%" (
   exit /b 1
 )
 
-set "SOURCE_ROOT=%BUILD_ROOT%\lp-v3.2.4"
+set "SOURCE_ROOT=%BUILD_ROOT%\lp-v3.3-checkpoint"
 set "BUILD_VENV=%BUILD_ROOT%\venv"
 set "BUILD_OUT=%BUILD_ROOT%\out"
 set "BUILD_LOG=%BUILD_ROOT%\%LOG_NAME%"
@@ -93,6 +93,12 @@ copy /Y "%ORIGINAL_ROOT%LICENSE" "%SOURCE_ROOT%\LICENSE"
 if errorlevel 1 exit /b 1
 copy /Y "%ORIGINAL_ROOT%README-WINDOWS.md" "%SOURCE_ROOT%\README-WINDOWS.md"
 if errorlevel 1 exit /b 1
+copy /Y "%ORIGINAL_ROOT%TESTING-WINDOWS.md" "%SOURCE_ROOT%\TESTING-WINDOWS.md"
+if errorlevel 1 exit /b 1
+copy /Y "%ORIGINAL_ROOT%COPY-DIAGNOSTICS.bat" "%SOURCE_ROOT%\COPY-DIAGNOSTICS.bat"
+if errorlevel 1 exit /b 1
+copy /Y "%ORIGINAL_ROOT%copy-diagnostics.ps1" "%SOURCE_ROOT%\copy-diagnostics.ps1"
+if errorlevel 1 exit /b 1
 copy /Y "%ORIGINAL_ROOT%requirements.txt" "%SOURCE_ROOT%\requirements.txt"
 if errorlevel 1 exit /b 1
 copy /Y "%ORIGINAL_ROOT%requirements-build.txt" "%SOURCE_ROOT%\requirements-build.txt"
@@ -100,6 +106,10 @@ if errorlevel 1 exit /b 1
 copy /Y "%ORIGINAL_ROOT%src\desk_pet_v2.py" "%SOURCE_ROOT%\src\desk_pet_v2.py"
 if errorlevel 1 exit /b 1
 copy /Y "%ORIGINAL_ROOT%src\qt_desk_pet.py" "%SOURCE_ROOT%\src\qt_desk_pet.py"
+if errorlevel 1 exit /b 1
+copy /Y "%ORIGINAL_ROOT%src\global_hotkey.py" "%SOURCE_ROOT%\src\global_hotkey.py"
+if errorlevel 1 exit /b 1
+copy /Y "%ORIGINAL_ROOT%src\ocr_backend.py" "%SOURCE_ROOT%\src\ocr_backend.py"
 if errorlevel 1 exit /b 1
 
 echo Creating fresh build environment...
@@ -125,6 +135,12 @@ if errorlevel 1 exit /b 1
 copy /Y "%SOURCE_ROOT%\LICENSE" "%LP_PACKAGE_DIR%\LICENSE.txt"
 if errorlevel 1 exit /b 1
 copy /Y "%SOURCE_ROOT%\README-WINDOWS.md" "%LP_PACKAGE_DIR%\README-WINDOWS.md"
+if errorlevel 1 exit /b 1
+copy /Y "%SOURCE_ROOT%\TESTING-WINDOWS.md" "%LP_PACKAGE_DIR%\TESTING-WINDOWS.md"
+if errorlevel 1 exit /b 1
+copy /Y "%SOURCE_ROOT%\COPY-DIAGNOSTICS.bat" "%LP_PACKAGE_DIR%\COPY-DIAGNOSTICS.bat"
+if errorlevel 1 exit /b 1
+copy /Y "%SOURCE_ROOT%\copy-diagnostics.ps1" "%LP_PACKAGE_DIR%\copy-diagnostics.ps1"
 if errorlevel 1 exit /b 1
 
 echo Creating ZIP with Python zipfile...
