@@ -109,6 +109,8 @@ copy /Y "%ORIGINAL_ROOT%src\qt_desk_pet.py" "%SOURCE_ROOT%\src\qt_desk_pet.py"
 if errorlevel 1 exit /b 1
 copy /Y "%ORIGINAL_ROOT%src\global_hotkey.py" "%SOURCE_ROOT%\src\global_hotkey.py"
 if errorlevel 1 exit /b 1
+copy /Y "%ORIGINAL_ROOT%src\clipboard_history.py" "%SOURCE_ROOT%\src\clipboard_history.py"
+if errorlevel 1 exit /b 1
 copy /Y "%ORIGINAL_ROOT%src\ocr_backend.py" "%SOURCE_ROOT%\src\ocr_backend.py"
 if errorlevel 1 exit /b 1
 

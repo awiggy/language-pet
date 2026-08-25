@@ -7,6 +7,7 @@ from src.desk_pet_v2 import (
     is_probable_sensitive_or_non_language_clipboard,
 )
 from src.qt_desk_pet import QtDeskPet
+from src.clipboard_history import ClipboardHistoryStore
 
 
 class SensitiveClipboardFilterTests(unittest.TestCase):
@@ -99,6 +100,30 @@ class SensitiveClipboardFilterTests(unittest.TestCase):
         start_translation.assert_not_called()
         self.assertEqual(pet.last_clipboard_text, text)
         self.assertFalse(pet.latest_ocr_is_most_recent)
+
+    def test_history_records_natural_text_and_quarantines_urls_locally(self) -> None:
+        pet = SimpleNamespace(
+            clipboard_history_recording=True,
+            clipboard_history=ClipboardHistoryStore(),
+            _refresh_clipboard_history_dialog=lambda: None,
+        )
+        QtDeskPet._record_clipboard_history(pet, "This is an ordinary copied note.")
+        QtDeskPet._record_clipboard_history(pet, "https://example.com/private")
+        self.assertEqual(len(pet.clipboard_history.entries), 2)
+        self.assertTrue(pet.clipboard_history.entries[0].local_only)
+        self.assertFalse(pet.clipboard_history.entries[1].local_only)
+
+    def test_history_rejects_sensitive_token(self) -> None:
+        pet = SimpleNamespace(
+            clipboard_history_recording=True,
+            clipboard_history=ClipboardHistoryStore(),
+            _refresh_clipboard_history_dialog=lambda: None,
+        )
+        QtDeskPet._record_clipboard_history(
+            pet,
+            "sk-1234567890abcdefghijklmnop",
+        )
+        self.assertEqual(pet.clipboard_history.entries, ())
 
 
 if __name__ == "__main__":

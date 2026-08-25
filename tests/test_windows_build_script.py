@@ -37,6 +37,7 @@ class WindowsBuildScriptTests(unittest.TestCase):
                 "requirements.txt",
                 "requirements-build.txt",
                 "src\\desk_pet_v2.py",
+                "src\\clipboard_history.py",
                 "src\\global_hotkey.py",
                 "src\\ocr_backend.py",
                 "src\\qt_desk_pet.py",

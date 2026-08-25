@@ -10,6 +10,8 @@ from PySide6.QtWidgets import QApplication
 
 from src.qt_desk_pet import (
     ArticlePanel,
+    ClipboardHistoryDialog,
+    HISTORY_TEXT,
     OcrDetailDialog,
     OcrQuickDialog,
     PetWidget,
@@ -95,14 +97,15 @@ class ScreenshotInteractionTests(unittest.TestCase):
                 self.assertTrue(required.issubset(copy))
                 self.assertTrue(all(copy[key].strip() for key in required))
 
-    def test_context_menu_places_screenshot_action_first(self) -> None:
+    def test_context_menu_places_history_and_screenshot_actions_first(self) -> None:
         pet = PetWidget()
         self.assertTrue(pet.windowFlags() & Qt.WindowType.WindowStaysOnTopHint)
         pet.set_language_settings("zh", "en", "zh")
         menu = pet._build_context_menu()
-        self.assertEqual(menu.actions()[0].text(), UI_TEXT["zh"]["menu_screenshot"])
+        self.assertEqual(menu.actions()[0].text(), HISTORY_TEXT["zh"]["menu"])
+        self.assertEqual(menu.actions()[1].text(), UI_TEXT["zh"]["menu_screenshot"])
         self.assertEqual(
-            menu.actions()[1].text(),
+            menu.actions()[2].text(),
             UI_TEXT["zh"]["menu_auto_translate"],
         )
         self.assertTrue(menu._auto_translate_action.isChecked())
@@ -113,6 +116,13 @@ class ScreenshotInteractionTests(unittest.TestCase):
         self.assertFalse(model_menu.actions()[1].isChecked())
         menu.close()
         pet.close()
+
+    def test_clipboard_history_window_is_resizable_and_not_always_on_top(self) -> None:
+        dialog = ClipboardHistoryDialog("zh")
+        self.assertFalse(dialog.windowFlags() & Qt.WindowType.WindowStaysOnTopHint)
+        self.assertEqual(dialog.windowTitle(), HISTORY_TEXT["zh"]["title"])
+        self.assertLessEqual(dialog.minimumWidth(), dialog.width())
+        dialog.close()
 
     def test_auto_translate_context_action_emits_and_reflects_state(self) -> None:
         pet = PetWidget()

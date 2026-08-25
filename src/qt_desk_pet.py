@@ -28,12 +28,15 @@ from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QLockFile, QObject, Q
 from PySide6.QtGui import QActionGroup, QColor, QCursor, QFont, QMouseEvent, QPainter, QPainterPath, QPen, QPixmap, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QDialog,
     QFrame,
     QHBoxLayout,
     QInputDialog,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QMenu,
     QMessageBox,
     QPushButton,
@@ -43,6 +46,19 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+try:
+    from .clipboard_history import (
+        ClipboardHistoryEntry,
+        ClipboardHistoryStore,
+        is_probable_url_clipboard,
+    )
+except ImportError:  # direct launch: python src/qt_desk_pet.py
+    from clipboard_history import (
+        ClipboardHistoryEntry,
+        ClipboardHistoryStore,
+        is_probable_url_clipboard,
+    )
 
 try:
     from .desk_pet_v2 import (
@@ -121,9 +137,12 @@ except ImportError:  # direct launch: python src/qt_desk_pet.py
     from ocr_backend import OcrResult, create_default_ocr_backend
 
 try:
-    from .global_hotkey import GlobalScreenshotHotkey
+    from .global_hotkey import (
+        GlobalClipboardHistoryHotkey,
+        GlobalScreenshotHotkey,
+    )
 except ImportError:  # direct launch: python src/qt_desk_pet.py
-    from global_hotkey import GlobalScreenshotHotkey
+    from global_hotkey import GlobalClipboardHistoryHotkey, GlobalScreenshotHotkey
 
 
 UI_TEXT = {
@@ -684,6 +703,99 @@ UI_TEXT = {
     },
 }
 
+HISTORY_TEXT = {
+    "zh": {
+        "menu": "历史粘贴板",
+        "title": "历史粘贴板",
+        "subtitle": "仅保留本次运行中的普通复制文本，最多 30 条",
+        "search": "搜索复制内容…",
+        "empty": "还没有可用的复制记录",
+        "preview": "选择左侧记录以预览",
+        "auto": "复制后自动翻译",
+        "pause": "暂停记录",
+        "local": "仅本地 · 不翻译",
+        "copy": "复制选中内容",
+        "translate": "翻译选中内容",
+        "delete": "删除",
+        "clear": "清空全部",
+        "copied": "已复制。现在可切换到其他会话或软件粘贴。",
+        "local_blocked": "网址或路径仅保存在本地历史中，不会发送给翻译 API。",
+    },
+    "en": {
+        "menu": "Clipboard history",
+        "title": "Clipboard history",
+        "subtitle": "Ordinary copied text from this session only · up to 30 items",
+        "search": "Search copied text…",
+        "empty": "No clipboard entries yet",
+        "preview": "Select an item on the left to preview it",
+        "auto": "Translate automatically after copying",
+        "pause": "Pause recording",
+        "local": "Local only · never translated",
+        "copy": "Copy selected",
+        "translate": "Translate selected",
+        "delete": "Delete",
+        "clear": "Clear all",
+        "copied": "Copied. Switch to another chat or app and paste it there.",
+        "local_blocked": "URLs and paths stay in local history and are never sent to the translation API.",
+    },
+    "ja": {
+        "menu": "クリップボード履歴",
+        "title": "クリップボード履歴",
+        "subtitle": "今回の起動中の通常テキストのみ・最大30件",
+        "search": "コピー内容を検索…",
+        "empty": "コピー履歴はまだありません",
+        "preview": "左の項目を選択してプレビュー",
+        "auto": "コピー後に自動翻訳",
+        "pause": "記録を一時停止",
+        "local": "ローカルのみ・翻訳しない",
+        "copy": "選択内容をコピー",
+        "translate": "選択内容を翻訳",
+        "delete": "削除",
+        "clear": "すべて消去",
+        "copied": "コピーしました。別の会話やアプリに貼り付けられます。",
+        "local_blocked": "URLとパスはローカル履歴だけに保存され、翻訳APIには送信されません。",
+    },
+    "ko": {
+        "menu": "클립보드 기록",
+        "title": "클립보드 기록",
+        "subtitle": "이번 실행의 일반 복사 텍스트만 · 최대 30개",
+        "search": "복사 내용 검색…",
+        "empty": "아직 클립보드 기록이 없습니다",
+        "preview": "왼쪽 항목을 선택해 미리 보기",
+        "auto": "복사 후 자동 번역",
+        "pause": "기록 일시 중지",
+        "local": "로컬 전용 · 번역 안 함",
+        "copy": "선택 내용 복사",
+        "translate": "선택 내용 번역",
+        "delete": "삭제",
+        "clear": "모두 지우기",
+        "copied": "복사했습니다. 다른 대화나 앱에 붙여넣을 수 있습니다.",
+        "local_blocked": "URL과 경로는 로컬 기록에만 저장되며 번역 API로 전송되지 않습니다.",
+    },
+    "fr": {
+        "menu": "Historique du presse-papiers",
+        "title": "Historique du presse-papiers",
+        "subtitle": "Textes copiés pendant cette session uniquement · 30 éléments max.",
+        "search": "Rechercher dans les copies…",
+        "empty": "Aucun élément copié pour le moment",
+        "preview": "Sélectionnez un élément à gauche pour l’aperçu",
+        "auto": "Traduire automatiquement après la copie",
+        "pause": "Suspendre l’enregistrement",
+        "local": "Local uniquement · jamais traduit",
+        "copy": "Copier la sélection",
+        "translate": "Traduire la sélection",
+        "delete": "Supprimer",
+        "clear": "Tout effacer",
+        "copied": "Copié. Vous pouvez le coller dans une autre conversation ou application.",
+        "local_blocked": "Les URL et chemins restent dans l’historique local et ne sont jamais envoyés à l’API.",
+    },
+}
+
+
+def history_text(language: str, key: str) -> str:
+    selected = language if language in HISTORY_TEXT else "en"
+    return HISTORY_TEXT[selected].get(key, HISTORY_TEXT["en"].get(key, key))
+
 MODEL_UI_KEYS = {
     "deepseek-v4-flash": "model_flash",
     "deepseek-v4-pro": "model_pro",
@@ -1068,6 +1180,7 @@ class OcrDetailTranslationBridge(QObject):
 
 class PetWidget(QWidget):
     double_clicked = Signal()
+    history_requested = Signal()
     screenshot_requested = Signal()
     primary_language_changed = Signal(str)
     secondary_language_changed = Signal(str)
@@ -1104,6 +1217,7 @@ class PetWidget(QWidget):
         self.interface_language = "zh"
         self.translation_model = DEFAULT_MODEL
         self.auto_translate_enabled = True
+        self.history_shortcut_label = ""
         self.screenshot_shortcut_label = ""
         self.setFixedSize(92, 92)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
@@ -1156,6 +1270,11 @@ class PetWidget(QWidget):
     def _build_context_menu(self) -> QMenu:
         menu = QMenu(self)
 
+        history_label = history_text(self.interface_language, "menu")
+        if self.history_shortcut_label:
+            history_label = f"{history_label}\t{self.history_shortcut_label}"
+        history_action = menu.addAction(history_label)
+        history_action.triggered.connect(self.history_requested.emit)
         screenshot_label = ui_text(self.interface_language, "menu_screenshot")
         if self.screenshot_shortcut_label:
             screenshot_label = f"{screenshot_label}\t{self.screenshot_shortcut_label}"
@@ -1263,6 +1382,7 @@ class PetWidget(QWidget):
             tuple(model_actions),
         )
         menu._screenshot_action = screenshot_action
+        menu._history_action = history_action
         menu._auto_translate_action = auto_translate_action
         return menu
 
@@ -1802,6 +1922,24 @@ class OcrThemedDialog(QDialog):
                 padding: 8px;
                 selection-background-color: {colors['accent']};
             }}
+            QLineEdit, QListWidget {{
+                color: {colors['text']};
+                background: {colors['pane']};
+                border: 1px solid {colors['border']};
+                border-radius: 8px;
+                padding: 6px;
+                selection-background-color: {colors['accent']};
+            }}
+            QListWidget::item {{ padding: 6px; }}
+            QListWidget::item:selected {{
+                color: #ffffff;
+                background: {colors['accent']};
+                border-radius: 5px;
+            }}
+            QCheckBox {{
+                color: {colors['text']};
+                background: transparent;
+            }}
             QPushButton {{
                 color: {colors['text']};
                 background: {colors['button']};
@@ -1817,6 +1955,179 @@ class OcrThemedDialog(QDialog):
             }}
             """
         )
+
+
+class ClipboardHistoryDialog(OcrThemedDialog):
+    copy_requested = Signal(int)
+    translate_requested = Signal(int)
+    delete_requested = Signal(int)
+    clear_requested = Signal()
+    auto_translate_changed = Signal(bool)
+    recording_changed = Signal(bool)
+
+    def __init__(self, interface_language: str) -> None:
+        super().__init__(frameless=False, always_on_top=False)
+        self.interface_language = interface_language
+        self._entries: dict[int, ClipboardHistoryEntry] = {}
+        self.setWindowTitle(history_text(interface_language, "title"))
+        self.resize(760, 560)
+        self.setMinimumSize(620, 460)
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(24, 22, 24, 22)
+        root.setSpacing(12)
+
+        title = QLabel(history_text(interface_language, "title"))
+        title.setObjectName("ocrTitle")
+        title.setStyleSheet("font-size: 24px; font-weight: 700;")
+        root.addWidget(title)
+        subtitle = QLabel(history_text(interface_language, "subtitle"))
+        subtitle.setObjectName("ocrMuted")
+        root.addWidget(subtitle)
+
+        controls = QHBoxLayout()
+        self.auto_checkbox = QCheckBox(history_text(interface_language, "auto"))
+        self.pause_checkbox = QCheckBox(history_text(interface_language, "pause"))
+        self.auto_checkbox.toggled.connect(self.auto_translate_changed.emit)
+        self.pause_checkbox.toggled.connect(
+            lambda paused: self.recording_changed.emit(not paused)
+        )
+        controls.addWidget(self.auto_checkbox)
+        controls.addWidget(self.pause_checkbox)
+        controls.addStretch(1)
+        root.addLayout(controls)
+
+        self.search_input = QLineEdit()
+        self.search_input.setPlaceholderText(history_text(interface_language, "search"))
+        self.search_input.textChanged.connect(self._apply_search)
+        root.addWidget(self.search_input)
+
+        body = QHBoxLayout()
+        body.setSpacing(12)
+        self.entry_list = QListWidget()
+        self.entry_list.setMinimumWidth(250)
+        self.entry_list.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        self.entry_list.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.entry_list.currentItemChanged.connect(self._selection_changed)
+        self.entry_list.itemDoubleClicked.connect(
+            lambda _item: self._request_copy()
+        )
+        body.addWidget(self.entry_list, 2)
+
+        preview_column = QVBoxLayout()
+        self.preview = QTextEdit()
+        self.preview.setReadOnly(True)
+        self.preview.setPlaceholderText(history_text(interface_language, "preview"))
+        preview_column.addWidget(self.preview, 1)
+        self.local_only_label = QLabel(history_text(interface_language, "local"))
+        self.local_only_label.setObjectName("ocrMuted")
+        self.local_only_label.hide()
+        preview_column.addWidget(self.local_only_label)
+        body.addLayout(preview_column, 3)
+        root.addLayout(body, 1)
+
+        actions = QHBoxLayout()
+        self.clear_button = QPushButton(history_text(interface_language, "clear"))
+        self.delete_button = QPushButton(history_text(interface_language, "delete"))
+        self.translate_button = QPushButton(history_text(interface_language, "translate"))
+        self.copy_button = QPushButton(history_text(interface_language, "copy"))
+        self.copy_button.setObjectName("ocrPrimaryButton")
+        self.clear_button.clicked.connect(self.clear_requested.emit)
+        self.delete_button.clicked.connect(self._request_delete)
+        self.translate_button.clicked.connect(self._request_translate)
+        self.copy_button.clicked.connect(self._request_copy)
+        actions.addWidget(self.clear_button)
+        actions.addStretch(1)
+        actions.addWidget(self.delete_button)
+        actions.addWidget(self.translate_button)
+        actions.addWidget(self.copy_button)
+        root.addLayout(actions)
+        self._selection_changed(None, None)
+
+    def set_switches(self, auto_translate: bool, recording: bool) -> None:
+        self.auto_checkbox.blockSignals(True)
+        self.pause_checkbox.blockSignals(True)
+        self.auto_checkbox.setChecked(bool(auto_translate))
+        self.pause_checkbox.setChecked(not bool(recording))
+        self.auto_checkbox.blockSignals(False)
+        self.pause_checkbox.blockSignals(False)
+
+    def set_entries(self, entries: tuple[ClipboardHistoryEntry, ...]) -> None:
+        selected_id = self._selected_id()
+        self._entries = {entry.entry_id: entry for entry in entries}
+        self._populate(entries, selected_id)
+
+    def _apply_search(self, query: str) -> None:
+        needle = query.strip().casefold()
+        entries = tuple(
+            entry
+            for entry in self._entries.values()
+            if not needle or needle in entry.text.casefold()
+        )
+        self._populate(entries, self._selected_id())
+
+    def _populate(
+        self,
+        entries: tuple[ClipboardHistoryEntry, ...],
+        selected_id: int | None,
+    ) -> None:
+        self.entry_list.blockSignals(True)
+        self.entry_list.clear()
+        selected_row = -1
+        for row, entry in enumerate(entries):
+            compact = " ".join(entry.text.split())
+            preview = compact if len(compact) <= 72 else compact[:69].rstrip() + "…"
+            prefix = entry.language.upper() if entry.language != "unknown" else "LOCAL"
+            captured = time.strftime("%H:%M", time.localtime(entry.captured_at))
+            item = QListWidgetItem(
+                f"{captured} · {prefix} · {len(entry.text)}  {preview}"
+            )
+            item.setData(Qt.ItemDataRole.UserRole, entry.entry_id)
+            self.entry_list.addItem(item)
+            if entry.entry_id == selected_id:
+                selected_row = row
+        self.entry_list.blockSignals(False)
+        if selected_row >= 0:
+            self.entry_list.setCurrentRow(selected_row)
+        elif self.entry_list.count():
+            self.entry_list.setCurrentRow(0)
+        else:
+            self._selection_changed(None, None)
+
+    def _selected_id(self) -> int | None:
+        item = self.entry_list.currentItem()
+        if item is None:
+            return None
+        value = item.data(Qt.ItemDataRole.UserRole)
+        return int(value) if value is not None else None
+
+    def _selection_changed(self, current, _previous) -> None:
+        entry_id = self._selected_id() if current is not None else None
+        entry = self._entries.get(entry_id) if entry_id is not None else None
+        self.preview.setPlainText(entry.text if entry is not None else "")
+        self.local_only_label.setVisible(bool(entry and entry.local_only))
+        enabled = entry is not None
+        self.copy_button.setEnabled(enabled)
+        self.delete_button.setEnabled(enabled)
+        self.translate_button.setEnabled(enabled and not entry.local_only)
+        self.clear_button.setEnabled(bool(self._entries))
+
+    def _request_copy(self) -> None:
+        entry_id = self._selected_id()
+        if entry_id is not None:
+            self.copy_requested.emit(entry_id)
+
+    def _request_translate(self) -> None:
+        entry_id = self._selected_id()
+        if entry_id is not None:
+            self.translate_requested.emit(entry_id)
+
+    def _request_delete(self) -> None:
+        entry_id = self._selected_id()
+        if entry_id is not None:
+            self.delete_requested.emit(entry_id)
 
 
 class OcrQuickDialog(OcrThemedDialog):
@@ -2948,7 +3259,12 @@ class QtDeskPet(QObject):
     def __init__(self, app: QApplication) -> None:
         super().__init__()
         self.app = app
-        self.client = DeepSeekClient(load_api_key())
+        try:
+            api_key = load_api_key()
+        except MissingAPIKeyError:
+            api_key = ""
+            logging.info("qt_start_without_api_key clipboard_only_available=true")
+        self.client = DeepSeekClient(api_key)
         self.bridge = TranslationBridge()
         self.bridge.succeeded.connect(self._translation_succeeded)
         self.bridge.failed.connect(self._translation_failed)
@@ -2982,6 +3298,9 @@ class QtDeskPet(QObject):
         )
 
         self.last_clipboard_text = ""
+        self.suppressed_clipboard_text = ""
+        self.clipboard_history = ClipboardHistoryStore(max_items=30)
+        self.clipboard_history_dialog: ClipboardHistoryDialog | None = None
         self.current_text = ""
         self.current_source_language = ""
         self.current_target_language = ""
@@ -3046,7 +3365,13 @@ class QtDeskPet(QObject):
             self.primary_language,
         )
         self.auto_translate_enabled = setting_bool(
-            self.settings.value("auto_translate_enabled", True),
+            self.settings.value("auto_translate_enabled", bool(api_key)),
+            bool(api_key),
+        )
+        if not api_key:
+            self.auto_translate_enabled = False
+        self.clipboard_history_recording = setting_bool(
+            self.settings.value("clipboard_history_recording", True),
             True,
         )
         self.bubble_timer = QTimer(self)
@@ -3068,6 +3393,7 @@ class QtDeskPet(QObject):
         self.pet.automatic_translation_changed.connect(
             self._set_auto_translate_enabled
         )
+        self.pet.history_requested.connect(self._open_clipboard_history)
         self.pet.api_key_reconfigure_requested.connect(self._reconfigure_api_key)
         self.pet.screenshot_requested.connect(self._start_screenshot_selection)
         self.global_screenshot_hotkey = GlobalScreenshotHotkey(self)
@@ -3075,6 +3401,11 @@ class QtDeskPet(QObject):
         if self.global_screenshot_hotkey.available:
             self.pet.screenshot_shortcut_label = self.global_screenshot_hotkey.label
         app.aboutToQuit.connect(self.global_screenshot_hotkey.close)
+        self.global_history_hotkey = GlobalClipboardHistoryHotkey(self)
+        self.global_history_hotkey.triggered.connect(self._toggle_clipboard_history)
+        if self.global_history_hotkey.available:
+            self.pet.history_shortcut_label = self.global_history_hotkey.label
+        app.aboutToQuit.connect(self.global_history_hotkey.close)
         screen = app.primaryScreen().availableGeometry()
         self.pet.move(screen.right() - self.pet.width() - 24, screen.bottom() - self.pet.height() - 24)
         self.pet.double_clicked.connect(self._show_demo)
@@ -3118,12 +3449,24 @@ class QtDeskPet(QObject):
             "auto_translate_enabled",
             self.auto_translate_enabled,
         )
+        self.settings.setValue(
+            "clipboard_history_recording",
+            self.clipboard_history_recording,
+        )
         self.settings.sync()
 
     def _set_auto_translate_enabled(self, enabled: bool) -> None:
-        self.auto_translate_enabled = bool(enabled)
+        requested = bool(enabled)
+        if requested and not self.client.api_key and not self._reconfigure_api_key():
+            self.auto_translate_enabled = False
+            self.pet.set_auto_translate_enabled(False)
+            self._persist_language_settings()
+            self._refresh_clipboard_history_dialog()
+            return
+        self.auto_translate_enabled = requested
         self.pet.set_auto_translate_enabled(self.auto_translate_enabled)
         self._persist_language_settings()
+        self._refresh_clipboard_history_dialog()
         self.pet.note_activity("auto_translate")
         logging.info(
             "qt_auto_translate_changed enabled=%s",
@@ -3141,7 +3484,149 @@ class QtDeskPet(QObject):
             )
         )
 
-    def _reconfigure_api_key(self) -> None:
+    def _open_clipboard_history(self) -> None:
+        if (
+            self.clipboard_history_dialog is None
+            or self.clipboard_history_dialog.interface_language
+            != self.interface_language
+        ):
+            if self.clipboard_history_dialog is not None:
+                self.clipboard_history_dialog.close()
+            dialog = ClipboardHistoryDialog(self.interface_language)
+            dialog.copy_requested.connect(self._copy_clipboard_history_entry)
+            dialog.translate_requested.connect(
+                self._translate_clipboard_history_entry
+            )
+            dialog.delete_requested.connect(self._delete_clipboard_history_entry)
+            dialog.clear_requested.connect(self._clear_clipboard_history)
+            dialog.auto_translate_changed.connect(
+                self._set_auto_translate_enabled
+            )
+            dialog.recording_changed.connect(
+                self._set_clipboard_history_recording
+            )
+            self.clipboard_history_dialog = dialog
+        self._refresh_clipboard_history_dialog()
+        self.clipboard_history_dialog.show()
+        self.clipboard_history_dialog.raise_()
+        self.clipboard_history_dialog.activateWindow()
+        self.pet.note_activity("clipboard_history")
+
+    def _toggle_clipboard_history(self) -> None:
+        if (
+            self.clipboard_history_dialog is not None
+            and self.clipboard_history_dialog.isVisible()
+        ):
+            self.clipboard_history_dialog.hide()
+            return
+        self._open_clipboard_history()
+
+    def _refresh_clipboard_history_dialog(self) -> None:
+        if self.clipboard_history_dialog is None:
+            return
+        self.clipboard_history_dialog.set_switches(
+            self.auto_translate_enabled,
+            self.clipboard_history_recording,
+        )
+        self.clipboard_history_dialog.set_entries(self.clipboard_history.entries)
+
+    def _set_clipboard_history_recording(self, enabled: bool) -> None:
+        self.clipboard_history_recording = bool(enabled)
+        self._persist_language_settings()
+        self._refresh_clipboard_history_dialog()
+        logging.info(
+            "qt_clipboard_history_recording_changed enabled=%s",
+            self.clipboard_history_recording,
+        )
+
+    def _record_clipboard_history(self, candidate: str) -> None:
+        if not self.clipboard_history_recording:
+            return
+        if len(candidate) > ARTICLE_INPUT_MAX_CHARS:
+            logging.info(
+                "qt_clipboard_history_ignored reason=too_large chars=%s",
+                len(candidate),
+            )
+            return
+        local_only = is_probable_file_path_clipboard(
+            candidate
+        ) or is_probable_url_clipboard(candidate)
+        if local_only:
+            language = "unknown"
+        else:
+            if is_probable_sensitive_or_non_language_clipboard(candidate):
+                logging.info(
+                    "qt_clipboard_history_ignored reason=sensitive_or_machine chars=%s",
+                    len(candidate),
+                )
+                return
+            language = detect_text_language(candidate)
+            if language == "unknown":
+                return
+        entry = self.clipboard_history.add(
+            candidate,
+            language,
+            local_only=local_only,
+        )
+        if entry is None:
+            return
+        logging.info(
+            "qt_clipboard_history_recorded id=%s chars=%s local_only=%s count=%s",
+            entry.entry_id,
+            len(entry.text),
+            entry.local_only,
+            len(self.clipboard_history.entries),
+        )
+        self._refresh_clipboard_history_dialog()
+
+    def _copy_clipboard_history_entry(self, entry_id: int) -> None:
+        entry = self.clipboard_history.get(entry_id)
+        if entry is None:
+            return
+        self.suppressed_clipboard_text = entry.text
+        self.clipboard.setText(entry.text)
+        logging.info(
+            "qt_clipboard_history_copied id=%s chars=%s",
+            entry.entry_id,
+            len(entry.text),
+        )
+        self._show_bubble(
+            TranslationResult(
+                "system",
+                history_text(self.interface_language, "copied"),
+            )
+        )
+
+    def _translate_clipboard_history_entry(self, entry_id: int) -> None:
+        entry = self.clipboard_history.get(entry_id)
+        if entry is None:
+            return
+        if entry.local_only:
+            self._show_bubble(
+                TranslationResult(
+                    "system",
+                    history_text(self.interface_language, "local_blocked"),
+                )
+            )
+            return
+        self._handle_clipboard_text(
+            entry.text,
+            force_translation=True,
+            record_history=False,
+        )
+
+    def _delete_clipboard_history_entry(self, entry_id: int) -> None:
+        if self.clipboard_history.delete(entry_id):
+            logging.info("qt_clipboard_history_deleted id=%s", entry_id)
+            self._refresh_clipboard_history_dialog()
+
+    def _clear_clipboard_history(self) -> None:
+        count = len(self.clipboard_history.entries)
+        self.clipboard_history.clear()
+        logging.info("qt_clipboard_history_cleared count=%s", count)
+        self._refresh_clipboard_history_dialog()
+
+    def _reconfigure_api_key(self) -> bool:
         api_key, accepted = QInputDialog.getText(
             self.pet,
             ui_text(self.interface_language, "api_key_title"),
@@ -3149,7 +3634,7 @@ class QtDeskPet(QObject):
             QLineEdit.Password,
         )
         if not accepted:
-            return
+            return False
 
         cleaned = api_key.strip()
         if not cleaned:
@@ -3158,7 +3643,7 @@ class QtDeskPet(QObject):
                 ui_text(self.interface_language, "api_key_title"),
                 ui_text(self.interface_language, "api_key_empty"),
             )
-            return
+            return False
 
         try:
             save_api_key(cleaned)
@@ -3169,7 +3654,7 @@ class QtDeskPet(QObject):
                 ui_text(self.interface_language, "api_key_title"),
                 ui_text(self.interface_language, "api_key_failure"),
             )
-            return
+            return False
 
         self.client.api_key = cleaned
         logging.info("qt_api_key_reconfigured")
@@ -3178,6 +3663,13 @@ class QtDeskPet(QObject):
             ui_text(self.interface_language, "api_key_title"),
             ui_text(self.interface_language, "api_key_success"),
         )
+        return True
+
+    def _translation_api_ready(self) -> bool:
+        client = getattr(self, "client", None)
+        if client is None or client.api_key:
+            return True
+        return bool(self._reconfigure_api_key())
 
     @staticmethod
     def _united_screen_geometry(screen_rects: list[QRect]) -> QRect:
@@ -3510,6 +4002,8 @@ class QtDeskPet(QObject):
     ) -> None:
         if self.ocr_quick_dialog is not dialog:
             return
+        if not QtDeskPet._translation_api_ready(self):
+            return
         route, source_language, _unit_count = classify_ocr_route(text)
         if route != "quick":
             return
@@ -3699,6 +4193,8 @@ class QtDeskPet(QObject):
         text: str,
     ) -> None:
         if self.ocr_detail_dialog is not dialog:
+            return
+        if not QtDeskPet._translation_api_ready(self):
             return
         route, source_language, unit_count = classify_ocr_route(text)
         self._remember_latest_ocr_recognition(text, route, unit_count)
@@ -4161,11 +4657,27 @@ class QtDeskPet(QObject):
 
         self._handle_clipboard_text(candidate)
 
-    def _handle_clipboard_text(self, candidate: str) -> None:
+    def _handle_clipboard_text(
+        self,
+        candidate: str,
+        *,
+        force_translation: bool = False,
+        record_history: bool = True,
+    ) -> None:
         candidate = candidate.strip()
 
         if not candidate:
             return
+        if candidate == getattr(self, "suppressed_clipboard_text", ""):
+            self.suppressed_clipboard_text = ""
+            self.last_clipboard_text = candidate
+            logging.info(
+                "qt_clipboard_ignored reason=history_internal_copy chars=%s",
+                len(candidate),
+            )
+            return
+        if record_history and hasattr(self, "_record_clipboard_history"):
+            self._record_clipboard_history(candidate)
         if is_probable_file_path_clipboard(candidate):
             self.last_clipboard_text = candidate
             logging.info("qt_clipboard_ignored reason=file_path chars=%s", len(candidate))
@@ -4181,7 +4693,7 @@ class QtDeskPet(QObject):
         if source_language == "unknown":
             return
 
-        if not self.auto_translate_enabled:
+        if not self.auto_translate_enabled and not force_translation:
             self.last_clipboard_text = candidate
             self.latest_ocr_is_most_recent = False
             logging.info(
@@ -4192,7 +4704,10 @@ class QtDeskPet(QObject):
 
         self.pet.note_activity("clipboard")
         now = time.monotonic()
-        if now - self.last_trigger_at < MIN_TRIGGER_INTERVAL_SECONDS:
+        if (
+            not force_translation
+            and now - self.last_trigger_at < MIN_TRIGGER_INTERVAL_SECONDS
+        ):
             return
         self.last_clipboard_text = candidate
         self.last_trigger_at = now
@@ -4287,6 +4802,13 @@ class QtDeskPet(QObject):
             self.pet.play_success()
 
     def _start_translation(self, text: str, mode: str) -> None:
+        if not QtDeskPet._translation_api_ready(self):
+            logging.info(
+                "qt_translation_cancelled reason=missing_api_key mode=%s chars=%s",
+                mode,
+                len(text),
+            )
+            return
         cached_result = self.result_cache.get((mode, text))
         if cached_result is not None:
             logging.info("qt_cache_hit mode=%s chars=%s", mode, len(text))
@@ -4355,6 +4877,8 @@ class QtDeskPet(QObject):
 
     def _start_article_overview(self) -> None:
         if self.article_panel is None or not self.current_article_text:
+            return
+        if not QtDeskPet._translation_api_ready(self):
             return
 
         source_text = self.current_article_text
@@ -4429,6 +4953,8 @@ class QtDeskPet(QObject):
 
     def _start_article_translation(self) -> None:
         if self.article_panel is None or not self.current_article_text:
+            return
+        if not QtDeskPet._translation_api_ready(self):
             return
 
         source_text = self.current_article_text
@@ -4570,6 +5096,8 @@ class QtDeskPet(QObject):
 
     def _start_article_difficulty(self) -> None:
         if self.article_panel is None or not self.current_article_text:
+            return
+        if not QtDeskPet._translation_api_ready(self):
             return
 
         source_text = self.current_article_text
@@ -5237,8 +5765,6 @@ def main() -> int:
     if instance_lock is None:
         return 0
     app._english_pet_instance_lock = instance_lock
-    if not _ensure_api_key():
-        return 2
     try:
         controller = QtDeskPet(app)
         app._english_pet_controller = controller  # keep the QObject alive
