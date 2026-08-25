@@ -133,6 +133,9 @@ UI_TEXT = {
         "menu_secondary": "第二语言",
         "menu_interface": "界面语言",
         "menu_model": "翻译模型",
+        "menu_auto_translate": "复制后自动翻译",
+        "auto_translate_on": "复制后自动翻译已开启。\n符合安全和语言条件的内容会继续生成翻译。",
+        "auto_translate_off": "复制后自动翻译已关闭。\n后续复制不会调用翻译 API；你仍可在剪贴板历史中手动处理。",
         "model_flash": "快速 · DeepSeek V4 Flash",
         "model_pro": "高质量 · DeepSeek V4 Pro（成本较高）",
         "model_changed": "翻译模型已切换为 {model}。\n旧缓存已经隔离；请重新复制或截图生成新结果。",
@@ -216,6 +219,7 @@ UI_TEXT = {
         "button_full": "查看完整翻译",
         "button_article": "打开文章模式",
         "startup": "语言桌宠已启动。复制支持语言会自动识别并速读翻译；英文可双击解释，右键设置或退出。",
+        "startup_auto_off": "语言桌宠已启动。复制后自动翻译当前关闭，不会自动调用翻译 API；可在右键菜单重新开启。",
         "loading": "已读取剪贴板，正在翻译…",
         "settings_changed": "语言设置已更新。\n主要阅读语言：{primary}\n第二语言：{secondary}\n界面语言：{interface}",
         "settings_recopy": "主要或第二语言已经变化。当前内容仍保留旧结果，不会自动重新调用。\n请重新复制原文，以按新语言设置生成。",
@@ -240,6 +244,9 @@ UI_TEXT = {
         "menu_secondary": "Secondary language",
         "menu_interface": "Interface language",
         "menu_model": "Translation model",
+        "menu_auto_translate": "Translate automatically after copying",
+        "auto_translate_on": "Automatic translation after copying is on.\nEligible safe-language text will continue to be translated.",
+        "auto_translate_off": "Automatic translation after copying is off.\nNew clipboard text will not call the translation API; you can still process it manually from clipboard history.",
         "model_flash": "Fast · DeepSeek V4 Flash",
         "model_pro": "Higher quality · DeepSeek V4 Pro (higher cost)",
         "model_changed": "Translation model changed to {model}.\nPrevious cache is isolated; copy or capture again for a new result.",
@@ -323,6 +330,7 @@ UI_TEXT = {
         "button_full": "View full translation",
         "button_article": "Open article mode",
         "startup": "Language Pet is running. Copy supported text to translate automatically; double-click for English explanations, or right-click for settings and quit.",
+        "startup_auto_off": "Language Pet is running with automatic translation off. New clipboard text will not call the translation API; use the right-click menu to turn it back on.",
         "loading": "Clipboard text received. Translating…",
         "settings_changed": "Language settings updated.\nPrimary: {primary}\nSecondary: {secondary}\nInterface: {interface}",
         "settings_recopy": "The primary or secondary language changed. The current content keeps its previous result and will not be regenerated automatically.\nCopy the source text again to use the new settings.",
@@ -347,6 +355,9 @@ UI_TEXT = {
         "menu_secondary": "第二言語",
         "menu_interface": "表示言語",
         "menu_model": "翻訳モデル",
+        "menu_auto_translate": "コピー後に自動翻訳",
+        "auto_translate_on": "コピー後の自動翻訳をオンにしました。\n安全と言語の条件を満たすテキストは引き続き翻訳されます。",
+        "auto_translate_off": "コピー後の自動翻訳をオフにしました。\n今後のコピーでは翻訳 API を呼び出しません。履歴から手動で処理できます。",
         "model_flash": "高速 · DeepSeek V4 Flash",
         "model_pro": "高品質 · DeepSeek V4 Pro（高コスト）",
         "model_changed": "翻訳モデルを {model} に変更しました。\n以前のキャッシュは分離されました。もう一度コピーまたは撮影してください。",
@@ -430,6 +441,7 @@ UI_TEXT = {
         "button_full": "全文翻訳を見る",
         "button_article": "記事モードを開く",
         "startup": "Language Petを起動しました。対応言語のテキストをコピーすると自動翻訳します。右クリックで設定または終了できます。",
+        "startup_auto_off": "Language Petを起動しました。コピー後の自動翻訳はオフです。翻訳 API は自動で呼び出されません。右クリックで再度オンにできます。",
         "loading": "クリップボードのテキストを受け取りました。翻訳中…",
         "settings_changed": "言語設定を更新しました。\n主な言語：{primary}\n第二言語：{secondary}\n表示言語：{interface}",
         "settings_recopy": "主な言語または第二言語が変更されました。現在の内容は以前の結果を保持し、自動では再生成しません。\n新しい設定を使うには原文をもう一度コピーしてください。",
@@ -454,6 +466,9 @@ UI_TEXT = {
         "menu_secondary": "보조 언어",
         "menu_interface": "인터페이스 언어",
         "menu_model": "번역 모델",
+        "menu_auto_translate": "복사 후 자동 번역",
+        "auto_translate_on": "복사 후 자동 번역을 켰습니다.\n안전 및 언어 조건을 충족하는 텍스트는 계속 번역됩니다.",
+        "auto_translate_off": "복사 후 자동 번역을 껐습니다.\n이후 복사 내용은 번역 API를 호출하지 않으며 기록에서 수동으로 처리할 수 있습니다.",
         "model_flash": "빠른 모델 · DeepSeek V4 Flash",
         "model_pro": "고품질 · DeepSeek V4 Pro (비용 높음)",
         "model_changed": "번역 모델을 {model}(으)로 변경했습니다.\n이전 캐시는 분리되었습니다. 다시 복사하거나 캡처하세요.",
@@ -537,6 +552,7 @@ UI_TEXT = {
         "button_full": "전체 번역 보기",
         "button_article": "글 모드 열기",
         "startup": "Language Pet이 실행 중입니다. 지원 언어를 복사하면 자동 번역합니다. 오른쪽 클릭으로 설정하거나 종료할 수 있습니다.",
+        "startup_auto_off": "Language Pet이 실행 중이며 복사 후 자동 번역은 꺼져 있습니다. 번역 API를 자동 호출하지 않으며 오른쪽 클릭으로 다시 켤 수 있습니다.",
         "loading": "클립보드 텍스트를 받았습니다. 번역 중…",
         "settings_changed": "언어 설정을 업데이트했습니다.\n주요 언어: {primary}\n보조 언어: {secondary}\n인터페이스: {interface}",
         "settings_recopy": "주요 언어 또는 보조 언어가 변경되었습니다. 현재 내용은 이전 결과를 유지하며 자동으로 다시 생성하지 않습니다.\n새 설정을 사용하려면 원문을 다시 복사하세요.",
@@ -561,6 +577,9 @@ UI_TEXT = {
         "menu_secondary": "Langue secondaire",
         "menu_interface": "Langue de l’interface",
         "menu_model": "Modèle de traduction",
+        "menu_auto_translate": "Traduire automatiquement après la copie",
+        "auto_translate_on": "La traduction automatique après copie est activée.\nLes textes sûrs et compatibles continueront à être traduits.",
+        "auto_translate_off": "La traduction automatique après copie est désactivée.\nLes nouvelles copies n’appelleront pas l’API ; elles pourront être traitées manuellement depuis l’historique.",
         "model_flash": "Rapide · DeepSeek V4 Flash",
         "model_pro": "Qualité supérieure · DeepSeek V4 Pro (plus coûteux)",
         "model_changed": "Le modèle a été remplacé par {model}.\nL’ancien cache est isolé ; recopiez ou recapturez le texte.",
@@ -644,6 +663,7 @@ UI_TEXT = {
         "button_full": "Voir la traduction complète",
         "button_article": "Ouvrir le mode article",
         "startup": "Language Pet est actif. Copiez un texte pris en charge pour le traduire automatiquement ; cliquez avec le bouton droit pour les réglages ou pour quitter.",
+        "startup_auto_off": "Language Pet est actif avec la traduction automatique désactivée. Les nouvelles copies n’appelleront pas l’API ; réactivez-la par le menu contextuel.",
         "loading": "Texte du presse-papiers reçu. Traduction en cours…",
         "settings_changed": "Paramètres de langue mis à jour.\nLangue principale : {primary}\nLangue secondaire : {secondary}\nInterface : {interface}",
         "settings_recopy": "La langue principale ou secondaire a changé. Le contenu actuel conserve son ancien résultat et ne sera pas régénéré automatiquement.\nRecopiez le texte source pour utiliser les nouveaux réglages.",
@@ -959,6 +979,20 @@ def effective_interface_language(mode: str, primary_language: str) -> str:
     return primary_language if primary_language in UI_TEXT else "en"
 
 
+def setting_bool(value: object, default: bool = True) -> bool:
+    """Read QSettings booleans consistently across macOS and Windows."""
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return default
+    normalized = str(value).strip().lower()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    return default
+
+
 def localized_direction_label(mode: str, interface_language: str) -> str:
     languages = quick_mode_languages(mode)
     if not languages or interface_language == "zh":
@@ -1039,6 +1073,7 @@ class PetWidget(QWidget):
     secondary_language_changed = Signal(str)
     interface_language_mode_changed = Signal(str)
     translation_model_changed = Signal(str)
+    automatic_translation_changed = Signal(bool)
     api_key_reconfigure_requested = Signal()
 
     COLORS = {
@@ -1068,6 +1103,7 @@ class PetWidget(QWidget):
         self.interface_language_mode = "follow"
         self.interface_language = "zh"
         self.translation_model = DEFAULT_MODEL
+        self.auto_translate_enabled = True
         self.screenshot_shortcut_label = ""
         self.setFixedSize(92, 92)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
@@ -1114,6 +1150,9 @@ class PetWidget(QWidget):
     def set_translation_model(self, model: str) -> None:
         self.translation_model = model if model in AVAILABLE_MODELS else DEFAULT_MODEL
 
+    def set_auto_translate_enabled(self, enabled: bool) -> None:
+        self.auto_translate_enabled = bool(enabled)
+
     def _build_context_menu(self) -> QMenu:
         menu = QMenu(self)
 
@@ -1122,6 +1161,16 @@ class PetWidget(QWidget):
             screenshot_label = f"{screenshot_label}\t{self.screenshot_shortcut_label}"
         screenshot_action = menu.addAction(screenshot_label)
         screenshot_action.triggered.connect(self.screenshot_requested.emit)
+        auto_translate_action = menu.addAction(
+            ui_text(self.interface_language, "menu_auto_translate")
+        )
+        auto_translate_action.setCheckable(True)
+        auto_translate_action.setChecked(self.auto_translate_enabled)
+        auto_translate_action.triggered.connect(
+            lambda checked=False: self.automatic_translation_changed.emit(
+                bool(checked)
+            )
+        )
         menu.addSeparator()
 
         primary_menu = menu.addMenu(ui_text(self.interface_language, "menu_primary"))
@@ -1214,6 +1263,7 @@ class PetWidget(QWidget):
             tuple(model_actions),
         )
         menu._screenshot_action = screenshot_action
+        menu._auto_translate_action = auto_translate_action
         return menu
 
     def _show_context_menu(self, global_position: QPoint) -> None:
@@ -2995,6 +3045,10 @@ class QtDeskPet(QObject):
             self.interface_language_mode,
             self.primary_language,
         )
+        self.auto_translate_enabled = setting_bool(
+            self.settings.value("auto_translate_enabled", True),
+            True,
+        )
         self.bubble_timer = QTimer(self)
         self.bubble_timer.setSingleShot(True)
         self.bubble_timer.timeout.connect(self._dismiss_bubble)
@@ -3006,10 +3060,14 @@ class QtDeskPet(QObject):
             self.interface_language_mode,
         )
         self.pet.set_translation_model(self.translation_model)
+        self.pet.set_auto_translate_enabled(self.auto_translate_enabled)
         self.pet.primary_language_changed.connect(self._set_primary_language)
         self.pet.secondary_language_changed.connect(self._set_secondary_language)
         self.pet.interface_language_mode_changed.connect(self._set_interface_language_mode)
         self.pet.translation_model_changed.connect(self._set_translation_model)
+        self.pet.automatic_translation_changed.connect(
+            self._set_auto_translate_enabled
+        )
         self.pet.api_key_reconfigure_requested.connect(self._reconfigure_api_key)
         self.pet.screenshot_requested.connect(self._start_screenshot_selection)
         self.global_screenshot_hotkey = GlobalScreenshotHotkey(self)
@@ -3038,7 +3096,15 @@ class QtDeskPet(QObject):
         QTimer.singleShot(
             250,
             lambda: self._show_bubble(
-                TranslationResult("system", ui_text(self.interface_language, "startup"))
+                TranslationResult(
+                    "system",
+                    ui_text(
+                        self.interface_language,
+                        "startup"
+                        if self.auto_translate_enabled
+                        else "startup_auto_off",
+                    ),
+                )
             ),
         )
         logging.info("qt_desk_pet_start pid=%s", os.getpid())
@@ -3048,7 +3114,32 @@ class QtDeskPet(QObject):
         self.settings.setValue("secondary_language", self.secondary_language)
         self.settings.setValue("interface_language_mode", self.interface_language_mode)
         self.settings.setValue("translation_model", self.translation_model)
+        self.settings.setValue(
+            "auto_translate_enabled",
+            self.auto_translate_enabled,
+        )
         self.settings.sync()
+
+    def _set_auto_translate_enabled(self, enabled: bool) -> None:
+        self.auto_translate_enabled = bool(enabled)
+        self.pet.set_auto_translate_enabled(self.auto_translate_enabled)
+        self._persist_language_settings()
+        self.pet.note_activity("auto_translate")
+        logging.info(
+            "qt_auto_translate_changed enabled=%s",
+            self.auto_translate_enabled,
+        )
+        self._show_bubble(
+            TranslationResult(
+                "system",
+                ui_text(
+                    self.interface_language,
+                    "auto_translate_on"
+                    if self.auto_translate_enabled
+                    else "auto_translate_off",
+                ),
+            )
+        )
 
     def _reconfigure_api_key(self) -> None:
         api_key, accepted = QInputDialog.getText(
@@ -4088,6 +4179,15 @@ class QtDeskPet(QObject):
             return
         source_language = detect_text_language(candidate)
         if source_language == "unknown":
+            return
+
+        if not self.auto_translate_enabled:
+            self.last_clipboard_text = candidate
+            self.latest_ocr_is_most_recent = False
+            logging.info(
+                "qt_clipboard_translation_skipped reason=auto_translate_off chars=%s",
+                len(candidate),
+            )
             return
 
         self.pet.note_activity("clipboard")

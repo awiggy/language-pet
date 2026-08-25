@@ -20,6 +20,7 @@ from src.qt_desk_pet import (
     classify_ocr_route,
     ocr_route_count_text,
     ocr_workspace_kind,
+    setting_bool,
 )
 from src.ocr_backend import OcrResult
 from src.desk_pet_v2 import TranslationResult, translation_mode_for
@@ -33,6 +34,10 @@ class ScreenshotInteractionTests(unittest.TestCase):
     def test_all_interface_languages_have_screenshot_copy(self) -> None:
         required = {
             "menu_screenshot",
+            "menu_auto_translate",
+            "auto_translate_on",
+            "auto_translate_off",
+            "startup_auto_off",
             "menu_model",
             "model_flash",
             "model_pro",
@@ -96,6 +101,11 @@ class ScreenshotInteractionTests(unittest.TestCase):
         pet.set_language_settings("zh", "en", "zh")
         menu = pet._build_context_menu()
         self.assertEqual(menu.actions()[0].text(), UI_TEXT["zh"]["menu_screenshot"])
+        self.assertEqual(
+            menu.actions()[1].text(),
+            UI_TEXT["zh"]["menu_auto_translate"],
+        )
+        self.assertTrue(menu._auto_translate_action.isChecked())
         model_menu = menu._language_menus[-1]
         self.assertEqual(model_menu.title(), UI_TEXT["zh"]["menu_model"])
         self.assertEqual(len(model_menu.actions()), 2)
@@ -103,6 +113,25 @@ class ScreenshotInteractionTests(unittest.TestCase):
         self.assertFalse(model_menu.actions()[1].isChecked())
         menu.close()
         pet.close()
+
+    def test_auto_translate_context_action_emits_and_reflects_state(self) -> None:
+        pet = PetWidget()
+        states = []
+        pet.automatic_translation_changed.connect(states.append)
+        pet.set_auto_translate_enabled(False)
+        menu = pet._build_context_menu()
+        self.assertFalse(menu._auto_translate_action.isChecked())
+        menu._auto_translate_action.trigger()
+        self.assertEqual(states, [True])
+        menu.close()
+        pet.close()
+
+    def test_qsettings_boolean_values_are_coerced(self) -> None:
+        self.assertTrue(setting_bool(True))
+        self.assertTrue(setting_bool("true"))
+        self.assertFalse(setting_bool(False))
+        self.assertFalse(setting_bool("0"))
+        self.assertTrue(setting_bool("unexpected", True))
 
     def test_model_switch_clears_old_cache_and_marks_visible_result_stale(self) -> None:
         pet_models = []

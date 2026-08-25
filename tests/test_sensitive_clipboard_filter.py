@@ -84,6 +84,22 @@ class SensitiveClipboardFilterTests(unittest.TestCase):
             len(private_result),
         )
 
+    def test_auto_translate_off_accepts_natural_text_without_calling_api(self) -> None:
+        pet = SimpleNamespace(
+            auto_translate_enabled=False,
+            last_clipboard_text="",
+            latest_ocr_is_most_recent=True,
+        )
+        text = "This natural sentence should enter history without translation."
+        with patch("src.qt_desk_pet.detect_text_language", return_value="en"), patch.object(
+            QtDeskPet,
+            "_start_translation",
+        ) as start_translation:
+            QtDeskPet._handle_clipboard_text(pet, text)
+        start_translation.assert_not_called()
+        self.assertEqual(pet.last_clipboard_text, text)
+        self.assertFalse(pet.latest_ocr_is_most_recent)
+
 
 if __name__ == "__main__":
     unittest.main()
