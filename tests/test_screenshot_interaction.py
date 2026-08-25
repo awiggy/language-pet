@@ -132,6 +132,11 @@ class ScreenshotInteractionTests(unittest.TestCase):
         menu = pet._build_context_menu()
         self.assertFalse(menu._auto_translate_action.isChecked())
         self.assertFalse(menu._auto_translate_switch.isChecked())
+        self.assertEqual(menu._auto_translate_switch.size(), QSize(44, 22))
+        self.assertEqual(
+            menu._auto_translate_row.layout().contentsMargins().left(),
+            19,
+        )
         menu._auto_translate_switch.click()
         self.assertEqual(states, [True])
         self.assertTrue(menu._auto_translate_action.isChecked())

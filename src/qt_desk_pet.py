@@ -1190,7 +1190,7 @@ class MenuToggleSwitch(QAbstractButton):
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.setFixedSize(54, 26)
+        self.setFixedSize(44, 22)
         self._knob_position = 0.0
         self._animation = QPropertyAnimation(self, b"knobPosition", self)
         self._animation.setDuration(150)
@@ -1230,27 +1230,27 @@ class MenuToggleSwitch(QAbstractButton):
         track = QRectF(0.5, 1.0, self.width() - 1.0, self.height() - 2.0)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor("#686bd8") if self.isChecked() else QColor("#8b92a6"))
-        painter.drawRoundedRect(track, 12.0, 12.0)
+        painter.drawRoundedRect(track, 10.0, 10.0)
 
         font = painter.font()
-        font.setPointSizeF(7.0)
+        font.setPointSizeF(6.0)
         font.setBold(True)
         painter.setFont(font)
         painter.setPen(QColor("#ffffff"))
         if self.isChecked():
             painter.drawText(
-                QRectF(5.0, 0.0, 27.0, self.height()),
+                QRectF(4.0, 0.0, 22.0, self.height()),
                 Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
                 "ON",
             )
         else:
             painter.drawText(
-                QRectF(25.0, 0.0, 25.0, self.height()),
+                QRectF(19.0, 0.0, 21.0, self.height()),
                 Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
                 "OFF",
             )
 
-        knob_size = 20.0
+        knob_size = 16.0
         knob_x = 3.0 + (self.width() - knob_size - 6.0) * self._knob_position
         painter.setBrush(QColor("#ffffff"))
         painter.drawEllipse(QRectF(knob_x, 3.0, knob_size, knob_size))
@@ -1366,9 +1366,9 @@ class PetWidget(QWidget):
         auto_translate_action.setChecked(self.auto_translate_enabled)
         auto_translate_row = QWidget(menu)
         auto_translate_row.setMinimumWidth(270)
-        auto_translate_row.setFixedHeight(34)
+        auto_translate_row.setFixedHeight(32)
         auto_translate_layout = QHBoxLayout(auto_translate_row)
-        auto_translate_layout.setContentsMargins(12, 2, 10, 2)
+        auto_translate_layout.setContentsMargins(19, 1, 10, 1)
         auto_translate_layout.setSpacing(12)
         auto_translate_label = QLabel(
             ui_text(self.interface_language, "menu_auto_translate"),
