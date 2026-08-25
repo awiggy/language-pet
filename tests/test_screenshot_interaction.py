@@ -196,7 +196,8 @@ class ScreenshotInteractionTests(unittest.TestCase):
 
     def test_ocr_history_preview_uses_one_uniform_text_level(self) -> None:
         dialog = ClipboardHistoryDialog("zh")
-        source = "• First OCR line\n• Second OCR line\n• Third OCR line"
+        source = "•First OCR line\n• Second OCR line\n•Third OCR line"
+        normalized = "• First OCR line\n• Second OCR line\n• Third OCR line"
         dialog.show()
         dialog.set_entries(
             (
@@ -214,7 +215,7 @@ class ScreenshotInteractionTests(unittest.TestCase):
 
         self.assertFalse(dialog.preview_title_label.isVisible())
         self.assertTrue(dialog.preview_body_label.isVisible())
-        self.assertEqual(dialog.preview_body_label.text(), source)
+        self.assertEqual(dialog.preview_body_label.text(), normalized)
         self.assertIn("font-size: 17px", dialog.preview_body_label.styleSheet())
         self.assertIn("font-weight: 400", dialog.preview_body_label.styleSheet())
         self.assertIn("PingFang SC", dialog.preview_body_label.styleSheet())
@@ -223,6 +224,32 @@ class ScreenshotInteractionTests(unittest.TestCase):
         )
         self.assertIn("OCR", dialog.selection_badge_label.text())
         dialog.close()
+
+    def test_ocr_copy_normalizes_bullet_spacing_before_storage(self) -> None:
+        source = "•First line\n•  Second line\n  ▪Third line"
+        expected = "• First line\n• Second line\n  ▪ Third line"
+        clipboard_values: list[str] = []
+        controller = SimpleNamespace(
+            suppressed_clipboard_text="",
+            last_clipboard_text="",
+            clipboard=SimpleNamespace(setText=clipboard_values.append),
+            latest_ocr_is_most_recent=True,
+            clipboard_history_recording=True,
+            clipboard_history=ClipboardHistoryStore(),
+            interface_language="zh",
+            _refresh_clipboard_history_dialog=lambda: None,
+            clipboard_history_dialog=None,
+        )
+
+        entry = QtDeskPet._save_ocr_copy_result(
+            controller,
+            source,
+            confidence=0.91,
+        )
+
+        self.assertIsNotNone(entry)
+        self.assertEqual(entry.text, expected)
+        self.assertEqual(clipboard_values, [expected])
 
     def test_auto_translate_context_action_emits_and_reflects_state(self) -> None:
         pet = PetWidget()

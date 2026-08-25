@@ -52,6 +52,18 @@ from PySide6.QtWidgets import (
     QWidgetAction,
 )
 
+
+OCR_LIST_BULLETS = "•●▪◦‣⁃"
+
+
+def normalize_ocr_list_spacing(text: str) -> str:
+    """Give OCR bullet-list lines one consistent text inset."""
+    return re.sub(
+        rf"(?m)^([ \t]*[{re.escape(OCR_LIST_BULLETS)}])[ \t]*",
+        r"\1 ",
+        text,
+    )
+
 try:
     from .clipboard_history import (
         ClipboardHistoryEntry,
@@ -2754,7 +2766,9 @@ class ClipboardHistoryDialog(OcrThemedDialog):
             if entry.source_kind == "ocr":
                 self.preview_title_label.clear()
                 self.preview_title_label.hide()
-                self.preview_body_label.setText(entry.text)
+                self.preview_body_label.setText(
+                    normalize_ocr_list_spacing(entry.text)
+                )
                 font_family = self._ocr_preview_font_family(entry.language)
                 self.preview_body_label.setStyleSheet(
                     f"font-family: '{font_family}'; font-size: 17px; "
@@ -4338,7 +4352,7 @@ class QtDeskPet(QObject):
         *,
         confidence: float,
     ) -> ClipboardHistoryEntry | None:
-        candidate = text.strip()
+        candidate = normalize_ocr_list_spacing(text.strip())
         if not candidate:
             return None
 
