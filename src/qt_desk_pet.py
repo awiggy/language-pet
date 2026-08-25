@@ -715,7 +715,7 @@ HISTORY_TEXT = {
         "search": "搜索复制内容…",
         "empty": "还没有可用的复制记录",
         "preview": "选择左侧记录以预览",
-        "auto": "复制后自动翻译",
+        "auto": "启动翻译",
         "pause": "暂停记录",
         "local": "仅本地 · 不翻译",
         "copy": "复制选中内容",
@@ -732,7 +732,7 @@ HISTORY_TEXT = {
         "search": "Search copied text…",
         "empty": "No clipboard entries yet",
         "preview": "Select an item on the left to preview it",
-        "auto": "Translate automatically after copying",
+        "auto": "Translation",
         "pause": "Pause recording",
         "local": "Local only · never translated",
         "copy": "Copy selected",
@@ -749,7 +749,7 @@ HISTORY_TEXT = {
         "search": "コピー内容を検索…",
         "empty": "コピー履歴はまだありません",
         "preview": "左の項目を選択してプレビュー",
-        "auto": "コピー後に自動翻訳",
+        "auto": "翻訳",
         "pause": "記録を一時停止",
         "local": "ローカルのみ・翻訳しない",
         "copy": "選択内容をコピー",
@@ -766,7 +766,7 @@ HISTORY_TEXT = {
         "search": "복사 내용 검색…",
         "empty": "아직 클립보드 기록이 없습니다",
         "preview": "왼쪽 항목을 선택해 미리 보기",
-        "auto": "복사 후 자동 번역",
+        "auto": "번역",
         "pause": "기록 일시 중지",
         "local": "로컬 전용 · 번역 안 함",
         "copy": "선택 내용 복사",
@@ -783,7 +783,7 @@ HISTORY_TEXT = {
         "search": "Rechercher dans les copies…",
         "empty": "Aucun élément copié pour le moment",
         "preview": "Sélectionnez un élément à gauche pour l’aperçu",
-        "auto": "Traduire automatiquement après la copie",
+        "auto": "Traduction",
         "pause": "Suspendre l’enregistrement",
         "local": "Local uniquement · jamais traduit",
         "copy": "Copier la sélection",
@@ -2068,47 +2068,224 @@ class ClipboardHistoryDialog(OcrThemedDialog):
     auto_translate_changed = Signal(bool)
     recording_changed = Signal(bool)
 
+    def _apply_system_theme(self, dark: bool | None = None) -> None:
+        if dark is None:
+            scheme = QApplication.styleHints().colorScheme()
+            if scheme == Qt.ColorScheme.Dark:
+                dark = True
+            elif scheme == Qt.ColorScheme.Light:
+                dark = False
+            else:
+                dark = self.palette().window().color().lightness() < 128
+        self.ocr_theme_dark = bool(dark)
+        if dark:
+            colors = {
+                "window": "#15161c",
+                "surface": "#202127",
+                "soft": "#292a32",
+                "text": "#f4f4f7",
+                "muted": "#989aa7",
+                "line": "rgba(255, 255, 255, 0.09)",
+                "accent": "#8587f8",
+                "accent_soft": "#2c2d55",
+                "danger": "#ff8d93",
+                "danger_soft": "rgba(232, 93, 102, 0.12)",
+            }
+        else:
+            colors = {
+                "window": "#f5f5f8",
+                "surface": "#ffffff",
+                "soft": "#f0f0f5",
+                "text": "#1d1d22",
+                "muted": "#777986",
+                "line": "rgba(29, 29, 34, 0.09)",
+                "accent": "#6668e8",
+                "accent_soft": "#ededff",
+                "danger": "#c34e55",
+                "danger_soft": "rgba(232, 93, 102, 0.09)",
+            }
+        self.setStyleSheet(
+            f"""
+            QDialog#historyDialog {{
+                color: {colors['text']};
+                background: {colors['window']};
+            }}
+            QLabel {{
+                color: {colors['text']};
+                background: transparent;
+            }}
+            QLabel#historyTitle {{
+                font-size: 28px;
+                font-weight: 700;
+            }}
+            QLabel#historyMuted,
+            QLabel#historyMeta,
+            QLabel#historyCount,
+            QLabel#historyEmpty {{
+                color: {colors['muted']};
+            }}
+            QLabel#historyEmpty {{
+                padding: 24px;
+                font-size: 13px;
+            }}
+            QFrame#historyControl,
+            QFrame#historyPanel {{
+                background: {colors['surface']};
+                border: 1px solid {colors['line']};
+            }}
+            QFrame#historyControl {{ border-radius: 12px; }}
+            QFrame#historyPanel {{ border-radius: 18px; }}
+            QLineEdit#historySearch {{
+                min-height: 38px;
+                padding: 0 13px;
+                color: {colors['text']};
+                background: {colors['soft']};
+                border: 0;
+                border-radius: 11px;
+                selection-background-color: {colors['accent']};
+            }}
+            QListWidget#historyList {{
+                color: {colors['text']};
+                background: transparent;
+                border: 0;
+                outline: 0;
+                padding: 0 7px;
+                selection-background-color: transparent;
+            }}
+            QListWidget#historyList::item {{
+                padding: 9px 11px;
+                margin: 2px 0;
+                border-radius: 12px;
+            }}
+            QListWidget#historyList::item:hover {{
+                background: {colors['soft']};
+            }}
+            QListWidget#historyList::item:selected {{
+                color: {colors['text']};
+                background: {colors['accent_soft']};
+            }}
+            QTextEdit#historyPreview {{
+                color: {colors['text']};
+                background: transparent;
+                border: 0;
+                padding: 18px 22px;
+                selection-background-color: {colors['accent']};
+            }}
+            QFrame#historyDivider {{
+                min-height: 1px;
+                max-height: 1px;
+                background: {colors['line']};
+                border: 0;
+            }}
+            QPushButton {{
+                min-height: 38px;
+                padding: 0 15px;
+                color: {colors['text']};
+                background: {colors['soft']};
+                border: 0;
+                border-radius: 11px;
+                font-weight: 600;
+            }}
+            QPushButton:hover {{
+                background: {colors['accent_soft']};
+            }}
+            QPushButton:disabled {{
+                color: {colors['muted']};
+                background: {colors['soft']};
+            }}
+            QPushButton#historyPrimary {{
+                color: #ffffff;
+                background: {colors['accent']};
+            }}
+            QPushButton#historyPrimary:hover {{
+                background: #7779ef;
+            }}
+            QPushButton#historyDanger {{
+                color: {colors['danger']};
+                background: {colors['danger_soft']};
+            }}
+            QScrollBar:vertical {{
+                width: 8px;
+                margin: 4px 2px;
+                background: transparent;
+            }}
+            QScrollBar::handle:vertical {{
+                min-height: 28px;
+                border-radius: 4px;
+                background: {colors['muted']};
+            }}
+            QScrollBar::add-line:vertical,
+            QScrollBar::sub-line:vertical {{ height: 0; }}
+            """
+        )
+
     def __init__(self, interface_language: str) -> None:
         super().__init__(frameless=False, always_on_top=False)
         self.interface_language = interface_language
         self._entries: dict[int, ClipboardHistoryEntry] = {}
+        self.setObjectName("historyDialog")
         self.setWindowTitle(history_text(interface_language, "title"))
-        self.resize(760, 560)
-        self.setMinimumSize(620, 460)
+        self.resize(940, 650)
+        self.setMinimumSize(720, 500)
+        self._apply_system_theme(self.ocr_theme_dark)
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(24, 22, 24, 22)
-        root.setSpacing(12)
+        root.setContentsMargins(20, 20, 20, 20)
+        root.setSpacing(15)
 
+        header = QHBoxLayout()
+        header.setSpacing(18)
+        heading = QVBoxLayout()
+        heading.setSpacing(5)
         title = QLabel(history_text(interface_language, "title"))
-        title.setObjectName("ocrTitle")
-        title.setStyleSheet("font-size: 24px; font-weight: 700;")
-        root.addWidget(title)
+        title.setObjectName("historyTitle")
         subtitle = QLabel(history_text(interface_language, "subtitle"))
-        subtitle.setObjectName("ocrMuted")
-        root.addWidget(subtitle)
+        subtitle.setObjectName("historyMuted")
+        heading.addWidget(title)
+        heading.addWidget(subtitle)
+        header.addLayout(heading, 1)
 
-        controls = QHBoxLayout()
-        self.auto_checkbox = QCheckBox(history_text(interface_language, "auto"))
-        self.pause_checkbox = QCheckBox(history_text(interface_language, "pause"))
+        self.auto_checkbox = MenuToggleSwitch()
+        self.pause_checkbox = MenuToggleSwitch()
         self.auto_checkbox.toggled.connect(self.auto_translate_changed.emit)
         self.pause_checkbox.toggled.connect(
             lambda paused: self.recording_changed.emit(not paused)
         )
-        controls.addWidget(self.auto_checkbox)
-        controls.addWidget(self.pause_checkbox)
-        controls.addStretch(1)
-        root.addLayout(controls)
-
-        self.search_input = QLineEdit()
-        self.search_input.setPlaceholderText(history_text(interface_language, "search"))
-        self.search_input.textChanged.connect(self._apply_search)
-        root.addWidget(self.search_input)
+        header.addWidget(
+            self._control_pill(
+                history_text(interface_language, "auto"), self.auto_checkbox
+            )
+        )
+        header.addWidget(
+            self._control_pill(
+                history_text(interface_language, "pause"), self.pause_checkbox
+            )
+        )
+        root.addLayout(header)
 
         body = QHBoxLayout()
-        body.setSpacing(12)
+        body.setSpacing(14)
+
+        list_panel = QFrame()
+        list_panel.setObjectName("historyPanel")
+        list_layout = QVBoxLayout(list_panel)
+        list_layout.setContentsMargins(0, 0, 0, 0)
+        list_layout.setSpacing(0)
+
+        search_row = QWidget()
+        search_layout = QVBoxLayout(search_row)
+        search_layout.setContentsMargins(13, 13, 13, 10)
+        self.search_input = QLineEdit()
+        self.search_input.setObjectName("historySearch")
+        self.search_input.setClearButtonEnabled(True)
+        self.search_input.setPlaceholderText(history_text(interface_language, "search"))
+        self.search_input.textChanged.connect(self._apply_search)
+        search_layout.addWidget(self.search_input)
+        list_layout.addWidget(search_row)
+
         self.entry_list = QListWidget()
-        self.entry_list.setMinimumWidth(250)
+        self.entry_list.setObjectName("historyList")
+        self.entry_list.setMinimumWidth(280)
         self.entry_list.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
@@ -2117,45 +2294,97 @@ class ClipboardHistoryDialog(OcrThemedDialog):
         self.entry_list.itemDoubleClicked.connect(
             lambda _item: self._request_copy()
         )
-        body.addWidget(self.entry_list, 2)
+        list_layout.addWidget(self.entry_list, 1)
+        self.empty_label = QLabel(history_text(interface_language, "empty"))
+        self.empty_label.setObjectName("historyEmpty")
+        self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty_label.setWordWrap(True)
+        self.empty_label.hide()
+        list_layout.addWidget(self.empty_label, 1)
 
-        preview_column = QVBoxLayout()
+        list_footer = QWidget()
+        list_footer_layout = QHBoxLayout(list_footer)
+        list_footer_layout.setContentsMargins(16, 11, 12, 12)
+        self.count_label = QLabel("0 / 30")
+        self.count_label.setObjectName("historyCount")
+        self.clear_button = QPushButton(history_text(interface_language, "clear"))
+        self.clear_button.setFlat(True)
+        self.clear_button.clicked.connect(self.clear_requested.emit)
+        list_footer_layout.addWidget(self.count_label)
+        list_footer_layout.addStretch(1)
+        list_footer_layout.addWidget(self.clear_button)
+        list_layout.addWidget(list_footer)
+        body.addWidget(list_panel, 2)
+
+        preview_panel = QFrame()
+        preview_panel.setObjectName("historyPanel")
+        preview_column = QVBoxLayout(preview_panel)
+        preview_column.setContentsMargins(0, 0, 0, 0)
+        preview_column.setSpacing(0)
+
+        preview_header = QWidget()
+        preview_header_layout = QHBoxLayout(preview_header)
+        preview_header_layout.setContentsMargins(21, 15, 18, 14)
+        self.preview_meta_label = QLabel(history_text(interface_language, "preview"))
+        self.preview_meta_label.setObjectName("historyMeta")
+        preview_header_layout.addWidget(self.preview_meta_label, 1)
+        self.local_only_label = QLabel(history_text(interface_language, "local"))
+        self.local_only_label.setObjectName("historyMeta")
+        self.local_only_label.hide()
+        preview_header_layout.addWidget(self.local_only_label)
+        preview_column.addWidget(preview_header)
+        preview_column.addWidget(self._divider())
+
         self.preview = QTextEdit()
+        self.preview.setObjectName("historyPreview")
         self.preview.setReadOnly(True)
         self.preview.setPlaceholderText(history_text(interface_language, "preview"))
         preview_column.addWidget(self.preview, 1)
-        self.local_only_label = QLabel(history_text(interface_language, "local"))
-        self.local_only_label.setObjectName("ocrMuted")
-        self.local_only_label.hide()
-        preview_column.addWidget(self.local_only_label)
-        body.addLayout(preview_column, 3)
-        root.addLayout(body, 1)
+        preview_column.addWidget(self._divider())
 
-        actions = QHBoxLayout()
-        self.clear_button = QPushButton(history_text(interface_language, "clear"))
+        action_row = QWidget()
+        actions = QHBoxLayout(action_row)
+        actions.setContentsMargins(16, 13, 16, 14)
+        actions.setSpacing(8)
         self.delete_button = QPushButton(history_text(interface_language, "delete"))
+        self.delete_button.setObjectName("historyDanger")
         self.translate_button = QPushButton(history_text(interface_language, "translate"))
         self.copy_button = QPushButton(history_text(interface_language, "copy"))
-        self.copy_button.setObjectName("ocrPrimaryButton")
-        self.clear_button.clicked.connect(self.clear_requested.emit)
+        self.copy_button.setObjectName("historyPrimary")
         self.delete_button.clicked.connect(self._request_delete)
         self.translate_button.clicked.connect(self._request_translate)
         self.copy_button.clicked.connect(self._request_copy)
-        actions.addWidget(self.clear_button)
-        actions.addStretch(1)
         actions.addWidget(self.delete_button)
+        actions.addStretch(1)
         actions.addWidget(self.translate_button)
         actions.addWidget(self.copy_button)
-        root.addLayout(actions)
+        preview_column.addWidget(action_row)
+        body.addWidget(preview_panel, 3)
+        root.addLayout(body, 1)
         self._selection_changed(None, None)
 
+    @staticmethod
+    def _divider() -> QFrame:
+        divider = QFrame()
+        divider.setObjectName("historyDivider")
+        return divider
+
+    @staticmethod
+    def _control_pill(label_text: str, toggle: MenuToggleSwitch) -> QFrame:
+        frame = QFrame()
+        frame.setObjectName("historyControl")
+        layout = QHBoxLayout(frame)
+        layout.setContentsMargins(12, 8, 10, 8)
+        layout.setSpacing(10)
+        label = QLabel(label_text)
+        label.setObjectName("historyControlLabel")
+        layout.addWidget(label)
+        layout.addWidget(toggle)
+        return frame
+
     def set_switches(self, auto_translate: bool, recording: bool) -> None:
-        self.auto_checkbox.blockSignals(True)
-        self.pause_checkbox.blockSignals(True)
-        self.auto_checkbox.setChecked(bool(auto_translate))
-        self.pause_checkbox.setChecked(not bool(recording))
-        self.auto_checkbox.blockSignals(False)
-        self.pause_checkbox.blockSignals(False)
+        self.auto_checkbox.setCheckedInstantly(bool(auto_translate))
+        self.pause_checkbox.setCheckedInstantly(not bool(recording))
 
     def set_entries(self, entries: tuple[ClipboardHistoryEntry, ...]) -> None:
         selected_id = self._selected_id()
@@ -2178,20 +2407,25 @@ class ClipboardHistoryDialog(OcrThemedDialog):
     ) -> None:
         self.entry_list.blockSignals(True)
         self.entry_list.clear()
+        self.count_label.setText(f"{len(entries)} / 30")
         selected_row = -1
         for row, entry in enumerate(entries):
             compact = " ".join(entry.text.split())
-            preview = compact if len(compact) <= 72 else compact[:69].rstrip() + "…"
+            preview = compact if len(compact) <= 54 else compact[:51].rstrip() + "…"
             prefix = entry.language.upper() if entry.language != "unknown" else "LOCAL"
             captured = time.strftime("%H:%M", time.localtime(entry.captured_at))
             item = QListWidgetItem(
-                f"{captured} · {prefix} · {len(entry.text)}  {preview}"
+                f"{preview}\n{captured}  ·  {prefix}  ·  {len(entry.text)}"
             )
+            item.setSizeHint(QSize(0, 58))
             item.setData(Qt.ItemDataRole.UserRole, entry.entry_id)
             self.entry_list.addItem(item)
             if entry.entry_id == selected_id:
                 selected_row = row
         self.entry_list.blockSignals(False)
+        has_entries = self.entry_list.count() > 0
+        self.entry_list.setVisible(has_entries)
+        self.empty_label.setVisible(not has_entries)
         if selected_row >= 0:
             self.entry_list.setCurrentRow(selected_row)
         elif self.entry_list.count():
@@ -2211,6 +2445,16 @@ class ClipboardHistoryDialog(OcrThemedDialog):
         entry = self._entries.get(entry_id) if entry_id is not None else None
         self.preview.setPlainText(entry.text if entry is not None else "")
         self.local_only_label.setVisible(bool(entry and entry.local_only))
+        if entry is not None:
+            captured = time.strftime("%H:%M", time.localtime(entry.captured_at))
+            prefix = entry.language.upper() if entry.language != "unknown" else "LOCAL"
+            self.preview_meta_label.setText(
+                f"{captured}  ·  {prefix}  ·  {len(entry.text)}"
+            )
+        else:
+            self.preview_meta_label.setText(
+                history_text(self.interface_language, "preview")
+            )
         enabled = entry is not None
         self.copy_button.setEnabled(enabled)
         self.delete_button.setEnabled(enabled)
