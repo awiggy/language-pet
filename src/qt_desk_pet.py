@@ -3259,6 +3259,66 @@ class ScreenshotPreviewDialog(OcrThemedDialog):
     retry_requested = Signal()
     article_requested = Signal(str)
 
+    def _apply_system_theme(self, dark: bool | None = None) -> None:
+        super()._apply_system_theme(dark)
+        if self.ocr_theme_dark:
+            colors = {
+                "surface": "#202127", "soft": "#292a32",
+                "text": "#f4f4f7", "muted": "#989aa7",
+                "line": "rgba(255, 255, 255, 0.09)",
+                "accent": "#8587f8", "accent_soft": "#2c2d55",
+            }
+        else:
+            colors = {
+                "surface": "#ffffff", "soft": "#f0f0f5",
+                "text": "#1d1d22", "muted": "#777986",
+                "line": "rgba(29, 29, 34, 0.09)",
+                "accent": "#6668e8", "accent_soft": "#ededff",
+            }
+        self.setStyleSheet(
+            self.styleSheet()
+            + f"""
+            QLabel#ocrWorkspaceHeading {{
+                color: {colors['text']}; font-size: 22px; font-weight: 700;
+            }}
+            QLabel#ocrWorkspaceBadge {{
+                color: {colors['accent']}; background: {colors['accent_soft']};
+                border-radius: 11px; padding: 5px 9px;
+                font-size: 12px; font-weight: 600;
+            }}
+            QFrame#ocrWorkspacePanel {{
+                background: {colors['surface']};
+                border: 1px solid {colors['line']}; border-radius: 18px;
+            }}
+            QLabel#ocrSectionTitle {{
+                color: {colors['text']}; font-size: 15px; font-weight: 650;
+            }}
+            QLabel#ocrWorkspaceStatus {{
+                color: {colors['muted']}; font-size: 12px;
+            }}
+            QLabel#ocrImagePreview {{
+                background: {colors['soft']}; border: 0; border-radius: 13px;
+            }}
+            QTextEdit#ocrWorkspaceText {{
+                color: {colors['text']}; background: {colors['soft']};
+                border: 0; border-radius: 13px; padding: 12px; font-size: 14px;
+            }}
+            QLabel#ocrWorkspaceNote {{
+                color: {colors['muted']}; font-size: 12px;
+            }}
+            QPushButton#ocrWorkspaceSecondary {{
+                min-height: 40px; padding: 0 16px;
+                color: {colors['text']}; background: {colors['soft']};
+                border: 0; border-radius: 12px; font-weight: 600;
+            }}
+            QPushButton#ocrPrimaryButton {{
+                min-height: 40px; padding: 0 18px; color: #ffffff;
+                background: {colors['accent']}; border: 0;
+                border-radius: 12px; font-weight: 600;
+            }}
+            """
+        )
+
     def __init__(
         self,
         pixmap: QPixmap,
@@ -3270,13 +3330,13 @@ class ScreenshotPreviewDialog(OcrThemedDialog):
         self.workspace_kind = "review"
         self.setWindowTitle(ui_text(interface_language, "screenshot_preview_title"))
         self.setMinimumSize(560, 620)
-        self.resize(680, 720)
+        self.resize(700, 760)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 18, 20, 18)
-        layout.setSpacing(12)
+        layout.setContentsMargins(24, 22, 24, 22)
+        layout.setSpacing(14)
 
-        summary = QLabel(
+        self.summary_label = QLabel(
             ui_text(
                 interface_language,
                 "screenshot_preview_summary",
@@ -3284,56 +3344,70 @@ class ScreenshotPreviewDialog(OcrThemedDialog):
                 height=selection_size.height(),
             )
         )
-        summary_font = QFont()
-        summary_font.setPointSize(16)
-        summary_font.setBold(True)
-        summary.setFont(summary_font)
-        layout.addWidget(summary)
+        self.summary_label.setObjectName("ocrWorkspaceHeading")
+        layout.addWidget(self.summary_label)
 
         self.workspace_banner = QLabel()
-        self.workspace_banner.setObjectName("ocrTitle")
-        self.workspace_banner.setWordWrap(True)
+        self.workspace_banner.setObjectName("ocrWorkspaceBadge")
+        self.workspace_banner.setWordWrap(False)
+        self.workspace_banner.setSizePolicy(
+            QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
+        )
         self.workspace_banner.hide()
         layout.addWidget(self.workspace_banner)
 
-        preview = QLabel()
-        preview.setObjectName("ocrImagePreview")
-        preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        preview.setMinimumSize(500, 220)
-        preview.setPixmap(
+        image_panel = QFrame()
+        image_panel.setObjectName("ocrWorkspacePanel")
+        image_layout = QVBoxLayout(image_panel)
+        image_layout.setContentsMargins(14, 14, 14, 14)
+        self.image_preview = QLabel()
+        self.image_preview.setObjectName("ocrImagePreview")
+        self.image_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.image_preview.setMinimumSize(500, 220)
+        self.image_preview.setPixmap(
             pixmap.scaled(
-                QSize(560, 320),
+                QSize(590, 300),
                 Qt.AspectRatioMode.KeepAspectRatio,
                 Qt.TransformationMode.SmoothTransformation,
             )
         )
-        layout.addWidget(preview, 1)
+        image_layout.addWidget(self.image_preview, 1)
+        layout.addWidget(image_panel, 5)
 
-        ocr_title = QLabel(ui_text(interface_language, "ocr_title"))
-        ocr_title_font = QFont()
-        ocr_title_font.setPointSize(13)
-        ocr_title_font.setBold(True)
-        ocr_title.setFont(ocr_title_font)
-        layout.addWidget(ocr_title)
+        text_panel = QFrame()
+        text_panel.setObjectName("ocrWorkspacePanel")
+        text_layout = QVBoxLayout(text_panel)
+        text_layout.setContentsMargins(16, 14, 16, 16)
+        text_layout.setSpacing(10)
+        text_header = QHBoxLayout()
+        self.ocr_title_label = QLabel(ui_text(interface_language, "ocr_title"))
+        self.ocr_title_label.setObjectName("ocrSectionTitle")
+        text_header.addWidget(self.ocr_title_label)
+        text_header.addStretch(1)
 
         self.ocr_status = QLabel(ui_text(interface_language, "ocr_loading"))
-        self.ocr_status.setWordWrap(True)
-        layout.addWidget(self.ocr_status)
+        self.ocr_status.setObjectName("ocrWorkspaceStatus")
+        self.ocr_status.setWordWrap(False)
+        text_header.addWidget(self.ocr_status)
+        text_layout.addLayout(text_header)
 
         self.ocr_text = QTextEdit()
+        self.ocr_text.setObjectName("ocrWorkspaceText")
         self.ocr_text.setMinimumHeight(150)
         self.ocr_text.setReadOnly(True)
         self.ocr_text.setPlainText(ui_text(interface_language, "ocr_loading"))
-        layout.addWidget(self.ocr_text, 1)
+        text_layout.addWidget(self.ocr_text, 1)
+        layout.addWidget(text_panel, 4)
 
         self.note = QLabel(ui_text(interface_language, "screenshot_preview_note"))
-        self.note.setObjectName("ocrMuted")
+        self.note.setObjectName("ocrWorkspaceNote")
         self.note.setWordWrap(True)
         layout.addWidget(self.note)
 
         buttons = QHBoxLayout()
         buttons.addStretch(1)
         self.retry_button = QPushButton(ui_text(interface_language, "screenshot_retry"))
+        self.retry_button.setObjectName("ocrWorkspaceSecondary")
         self.done_button = QPushButton(ui_text(interface_language, "screenshot_done"))
         self.done_button.setObjectName("ocrPrimaryButton")
         self.retry_button.clicked.connect(self._retry)
@@ -3684,6 +3758,7 @@ class ArticlePanel(QWidget):
         overview_only: bool = False,
     ) -> None:
         super().__init__()
+        self.setObjectName("articlePanel")
         self.source_text = source_text
         self.word_count = unit_count
         self.source_language = source_language
@@ -3696,11 +3771,13 @@ class ArticlePanel(QWidget):
         self.resize(620, 650)
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(18, 16, 18, 18)
-        root.setSpacing(12)
+        root.setContentsMargins(26, 22, 26, 24)
+        root.setSpacing(16)
 
         header = QHBoxLayout()
-        header.setSpacing(10)
+        header.setSpacing(18)
+        heading = QVBoxLayout()
+        heading.setSpacing(4)
         title = QLabel(article_text(interface_language, "title"))
         title.setObjectName("articleTitle")
         paragraph_count = len(split_article_paragraphs(source_text))
@@ -3718,22 +3795,28 @@ class ArticlePanel(QWidget):
         )
         meta.setObjectName("articleMeta")
         close_button = QPushButton(article_text(interface_language, "close"))
+        close_button.setObjectName("articleCloseButton")
         close_button.clicked.connect(self.close)
-        header.addWidget(title)
-        header.addWidget(meta)
+        heading.addWidget(title)
+        heading.addWidget(meta)
+        header.addLayout(heading)
         header.addStretch(1)
         header.addWidget(close_button)
         root.addLayout(header)
 
         self.tabs = QTabWidget()
-        self.tabs.setDocumentMode(True)
+        self.tabs.setObjectName("articleTabs")
+        self.tabs.setDocumentMode(False)
+        self.tabs.tabBar().setDrawBase(False)
 
         overview_page = QWidget()
+        overview_page.setObjectName("articleTabPage")
         overview_layout = QVBoxLayout(overview_page)
         overview_layout.setContentsMargins(0, 0, 0, 0)
         overview_layout.setSpacing(8)
         self.overview_text = self._page(article_text(interface_language, "preparing"))
         self.overview_retry_button = QPushButton(article_text(interface_language, "retry"))
+        self.overview_retry_button.setObjectName("articleSecondaryButton")
         self.overview_retry_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.overview_retry_button.clicked.connect(self.overview_requested.emit)
         self.overview_retry_button.hide()
@@ -3755,6 +3838,7 @@ class ArticlePanel(QWidget):
             style_hints.colorSchemeChanged.connect(self._theme_changed)
             return
         translation_page = QWidget()
+        translation_page.setObjectName("articleTabPage")
         translation_layout = QVBoxLayout(translation_page)
         translation_layout.setContentsMargins(0, 0, 0, 0)
         translation_layout.setSpacing(8)
@@ -3772,6 +3856,7 @@ class ArticlePanel(QWidget):
                 total=self.article_paragraph_count,
             )
         )
+        self.translation_button.setObjectName("articlePrimaryButton")
         self.translation_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.translation_button.clicked.connect(self.translation_requested.emit)
         translation_layout.addWidget(self.translation_text, 1)
@@ -3785,6 +3870,7 @@ class ArticlePanel(QWidget):
         translation_layout.addWidget(translation_hint)
         self.tabs.addTab(translation_page, article_text(interface_language, "translation"))
         difficulty_page = QWidget()
+        difficulty_page.setObjectName("articleTabPage")
         difficulty_layout = QVBoxLayout(difficulty_page)
         difficulty_layout.setContentsMargins(0, 0, 0, 0)
         difficulty_layout.setSpacing(8)
@@ -3794,6 +3880,7 @@ class ArticlePanel(QWidget):
         self.difficulty_button = QPushButton(
             article_text(interface_language, "difficulty_start")
         )
+        self.difficulty_button.setObjectName("articlePrimaryButton")
         self.difficulty_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.difficulty_button.clicked.connect(self.difficulty_requested.emit)
         difficulty_layout.addWidget(self.difficulty_text, 1)
@@ -3823,93 +3910,102 @@ class ArticlePanel(QWidget):
         if dark:
             colors = {
                 "window": "#15161f",
+                "surface": "#202127",
+                "soft": "#292a32",
                 "text": "#d8dae4",
                 "title": "#f2f3ff",
                 "muted": "#858ca1",
-                "pane": "#1b1c27",
-                "border": "rgba(146, 148, 255, 0.28)",
+                "border": "rgba(255, 255, 255, 0.09)",
+                "accent": "#8587f8",
                 "tab": "#9299ad",
                 "tab_selected": "#f2f3ff",
-                "tab_bg": "rgba(146, 148, 255, 0.2)",
+                "tab_bg": "#2c2d55",
                 "tab_hover": "#d6d8ff",
-                "button": "#c9ccda",
-                "button_bg": "rgba(255, 255, 255, 0.06)",
-                "button_border": "rgba(255, 255, 255, 0.1)",
-                "button_hover": "rgba(255, 255, 255, 0.11)",
             }
         else:
             colors = {
-                "window": "#f6f6fa",
+                "window": "#f5f5f8",
+                "surface": "#ffffff",
+                "soft": "#f0f0f5",
                 "text": "#2d2e38",
                 "title": "#20212a",
                 "muted": "#74798a",
-                "pane": "#ffffff",
-                "border": "rgba(103, 104, 205, 0.24)",
+                "border": "rgba(29, 29, 34, 0.09)",
+                "accent": "#6668e8",
                 "tab": "#6f7485",
-                "tab_selected": "#343650",
-                "tab_bg": "rgba(103, 104, 205, 0.14)",
+                "tab_selected": "#5557c8",
+                "tab_bg": "#ededff",
                 "tab_hover": "#5659a6",
-                "button": "#454857",
-                "button_bg": "rgba(40, 42, 58, 0.05)",
-                "button_border": "rgba(40, 42, 58, 0.12)",
-                "button_hover": "rgba(40, 42, 58, 0.1)",
             }
 
         self.setStyleSheet(
             f"""
-            QWidget {{
+            QWidget#articlePanel {{
                 background: {colors['window']};
                 color: {colors['text']};
             }}
+            QWidget#articleTabPage {{ background: transparent; }}
             QLabel#articleTitle {{
                 color: {colors['title']};
-                font-size: 20px;
+                font-size: 28px;
                 font-weight: 700;
             }}
             QLabel#articleMeta {{
                 color: {colors['muted']};
                 font-size: 12px;
             }}
-            QTabWidget::pane {{
-                border: 1px solid {colors['border']};
-                border-radius: 12px;
-                background: {colors['pane']};
-                top: -1px;
+            QTabWidget#articleTabs::pane {{
+                border: 0;
+                background: transparent;
+                top: 10px;
             }}
+            QTabWidget#articleTabs QTabBar {{ background: transparent; }}
             QTabBar::tab {{
                 color: {colors['tab']};
                 background: transparent;
                 border: none;
-                padding: 9px 15px;
-                margin-right: 3px;
+                padding: 9px 17px;
+                margin-right: 5px;
                 font-size: 13px;
+                font-weight: 550;
             }}
             QTabBar::tab:selected {{
                 color: {colors['tab_selected']};
                 background: {colors['tab_bg']};
-                border-radius: 9px;
+                border-radius: 11px;
+                font-weight: 650;
             }}
             QTabBar::tab:hover {{
                 color: {colors['tab_hover']};
             }}
             QTextEdit {{
                 color: {colors['text']};
-                background: transparent;
-                border: none;
-                padding: 14px;
-                font-size: 14px;
-                selection-background-color: rgba(96, 135, 200, 0.72);
+                background: {colors['surface']};
+                border: 1px solid {colors['border']};
+                border-radius: 18px;
+                padding: 24px 26px;
+                font-size: 15px;
+                selection-background-color: {colors['accent']};
             }}
             QPushButton {{
-                color: {colors['button']};
-                background: {colors['button_bg']};
-                border: 1px solid {colors['button_border']};
-                border-radius: 9px;
-                padding: 7px 12px;
+                min-height: 38px;
+                color: {colors['text']};
+                background: {colors['soft']};
+                border: 0;
+                border-radius: 11px;
+                padding: 0 15px;
                 font-size: 12px;
+                font-weight: 600;
             }}
             QPushButton:hover {{
-                background: {colors['button_hover']};
+                background: {colors['tab_bg']};
+            }}
+            QPushButton#articlePrimaryButton {{
+                color: #ffffff;
+                background: {colors['accent']};
+            }}
+            QPushButton#articleCloseButton {{
+                min-width: 58px;
             }}
             """
         )
@@ -3918,6 +4014,13 @@ class ArticlePanel(QWidget):
     def _page(text: str) -> QTextEdit:
         page = QTextEdit()
         page.setReadOnly(True)
+        page.setFrameStyle(QFrame.Shape.NoFrame)
+        page.document().setDefaultStyleSheet(
+            "body { margin: 0; line-height: 1.55; } "
+            "h1, h2, h3 { margin-top: 10px; margin-bottom: 5px; } "
+            "p { margin-top: 0; margin-bottom: 9px; } "
+            "ol, ul { margin-top: 4px; margin-bottom: 8px; }"
+        )
         page.setPlainText(text)
         return page
 
