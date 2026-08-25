@@ -26,7 +26,7 @@ from src.qt_desk_pet import (
 )
 from src.ocr_backend import OcrResult
 from src.desk_pet_v2 import TranslationResult, translation_mode_for
-from src.clipboard_history import ClipboardHistoryStore
+from src.clipboard_history import ClipboardHistoryEntry, ClipboardHistoryStore
 
 
 class ScreenshotInteractionTests(unittest.TestCase):
@@ -156,7 +156,7 @@ class ScreenshotInteractionTests(unittest.TestCase):
         self.assertEqual(entry.source_kind, "ocr")
         self.assertEqual(clipboard_values, [entry.text])
         self.assertEqual(refreshed, [True])
-        self.assertEqual(opened, [True])
+        self.assertEqual(opened, [])
         self.assertEqual(selected, [entry.entry_id])
 
     def test_ocr_success_skips_review_when_translation_is_off(self) -> None:
@@ -193,6 +193,31 @@ class ScreenshotInteractionTests(unittest.TestCase):
         self.assertEqual(successes, [True])
         self.assertEqual(cleared, [True])
         self.assertIsNone(controller.screenshot_preview)
+
+    def test_ocr_history_preview_uses_one_uniform_text_level(self) -> None:
+        dialog = ClipboardHistoryDialog("zh")
+        source = "• First OCR line\n• Second OCR line\n• Third OCR line"
+        dialog.show()
+        dialog.set_entries(
+            (
+                ClipboardHistoryEntry(
+                    1,
+                    source,
+                    "en",
+                    False,
+                    1.0,
+                    "ocr",
+                ),
+            )
+        )
+        self.app.processEvents()
+
+        self.assertFalse(dialog.preview_title_label.isVisible())
+        self.assertTrue(dialog.preview_body_label.isVisible())
+        self.assertEqual(dialog.preview_body_label.text(), source)
+        self.assertIn("font-size: 17px", dialog.preview_body_label.styleSheet())
+        self.assertIn("OCR", dialog.selection_badge_label.text())
+        dialog.close()
 
     def test_auto_translate_context_action_emits_and_reflects_state(self) -> None:
         pet = PetWidget()

@@ -1358,9 +1358,8 @@ class ClipboardHistoryListItemWidget(QWidget):
         copy = QVBoxLayout()
         copy.setContentsMargins(0, 0, 0, 0)
         copy.setSpacing(3)
-        preview_label = QLabel(preview)
+        preview_label = TwoLineElidedLabel(preview, vertical_padding=0)
         preview_label.setObjectName("historyItemText")
-        preview_label.setWordWrap(True)
         metadata_label = QLabel(metadata)
         metadata_label.setObjectName("historyItemMeta")
         copy.addWidget(preview_label)
@@ -2751,15 +2750,26 @@ class ClipboardHistoryDialog(OcrThemedDialog):
                 f"{history_text(self.interface_language, 'selected')}"
             )
             self.selection_badge_label.show()
-            self.preview_title_label.setText(title_text)
-            title_size = 26 if len(title_text) <= 120 else 22
-            if len(entry.text) > 650:
-                title_size = 18
-            self.preview_title_label.setStyleSheet(
-                f"font-size: {title_size}px; font-weight: 700; line-height: 1.25;"
-            )
-            self.preview_body_label.setText(body_text)
-            self.preview_body_label.setVisible(bool(body_text))
+            if entry.source_kind == "ocr":
+                self.preview_title_label.clear()
+                self.preview_title_label.hide()
+                self.preview_body_label.setText(entry.text)
+                self.preview_body_label.setStyleSheet(
+                    "font-size: 17px; font-weight: 500; line-height: 1.55;"
+                )
+                self.preview_body_label.show()
+            else:
+                self.preview_title_label.show()
+                self.preview_title_label.setText(title_text)
+                title_size = 26 if len(title_text) <= 120 else 22
+                if len(entry.text) > 650:
+                    title_size = 18
+                self.preview_title_label.setStyleSheet(
+                    f"font-size: {title_size}px; font-weight: 700; line-height: 1.25;"
+                )
+                self.preview_body_label.setStyleSheet("")
+                self.preview_body_label.setText(body_text)
+                self.preview_body_label.setVisible(bool(body_text))
             self.preview_details_label.setText(
                 history_text(self.interface_language, "characters").format(
                     count=len(entry.text)
@@ -2776,10 +2786,12 @@ class ClipboardHistoryDialog(OcrThemedDialog):
             self.preview_title_label.setText(
                 history_text(self.interface_language, "preview")
             )
+            self.preview_title_label.show()
             self.preview_title_label.setStyleSheet(
                 "font-size: 16px; font-weight: 500;"
             )
             self.preview_body_label.clear()
+            self.preview_body_label.setStyleSheet("")
             self.preview_body_label.hide()
             self.preview_details_label.clear()
         enabled = entry is not None
@@ -4349,7 +4361,7 @@ class QtDeskPet(QObject):
         if entry is None:
             return None
         logging.info(
-            "qt_ocr_copy_saved history=true id=%s chars=%s language=%s local_only=%s confidence=%.3f count=%s",
+            "qt_ocr_copy_saved history=true history_window_opened=false id=%s chars=%s language=%s local_only=%s confidence=%.3f count=%s",
             entry.entry_id,
             len(entry.text),
             entry.language,
@@ -4358,7 +4370,6 @@ class QtDeskPet(QObject):
             len(self.clipboard_history.entries),
         )
         self._refresh_clipboard_history_dialog()
-        self._open_clipboard_history()
         if self.clipboard_history_dialog is not None:
             self.clipboard_history_dialog.select_entry(entry.entry_id)
         return entry
