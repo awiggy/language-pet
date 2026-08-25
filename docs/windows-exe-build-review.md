@@ -1,4 +1,4 @@
-# V3.3 Checkpoint Windows EXE 构建与验收清单
+# V3.3 Windows EXE 构建与验收清单
 
 ## 构建
 
@@ -8,7 +8,7 @@
 4. 双击 `build_windows_exe.bat`。
 5. 确认生成：
    - `dist\LanguagePet\LanguagePet.exe`
-   - `dist\language-pet-v3.3-checkpoint-windows-x64.zip`
+   - `dist\language-pet-v3.3-windows-x64.zip`
 6. 确认构建输出没有 `.env`、真实 key、Git 历史、日志或 PID。
 
 ## 普通用户场景

@@ -3,8 +3,8 @@ setlocal EnableExtensions DisableDelayedExpansion
 
 set "ORIGINAL_ROOT=%~dp0"
 set "ORIGINAL_DIST=%~dp0dist"
-set "ZIP_NAME=language-pet-v3.3-checkpoint-windows-x64.zip"
-set "LOG_NAME=language-pet-v3.3-checkpoint-build.log"
+set "ZIP_NAME=language-pet-v3.3-windows-x64.zip"
+set "LOG_NAME=language-pet-v3.3-build.log"
 
 where py >nul 2>nul
 if errorlevel 1 (
@@ -32,7 +32,7 @@ if exist "%BUILD_ROOT%" (
   exit /b 1
 )
 
-set "SOURCE_ROOT=%BUILD_ROOT%\lp-v3.3-checkpoint"
+set "SOURCE_ROOT=%BUILD_ROOT%\lp-v3.3"
 set "BUILD_VENV=%BUILD_ROOT%\venv"
 set "BUILD_OUT=%BUILD_ROOT%\out"
 set "BUILD_LOG=%BUILD_ROOT%\%LOG_NAME%"

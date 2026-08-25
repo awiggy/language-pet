@@ -1,10 +1,10 @@
 # Windows 转移与上传说明
 
-这份说明对应 Language Pet V3.3 OCR 工作流检查点。当前交付的是供 Windows 构建和复审的源码包；普通用户最终应接收包含 Python 与依赖的完整 EXE ZIP。
+这份说明对应 Language Pet V3.3。当前交付的是供 Windows 构建和复审的源码包；普通用户最终应接收包含 Python 与依赖的完整 EXE ZIP。
 
 ## 1. 从 Mac 转移
 
-建议把 `language-pet-v3.3-checkpoint-windows-build-source.zip` 和配套 `.sha256` 校验文件复制到 Windows，核对哈希后再解压到一个普通文件夹，例如：
+建议把 `language-pet-v3.3-windows-build-source.zip` 和配套 `.sha256` 校验文件复制到 Windows，核对哈希后再解压到一个普通文件夹，例如：
 
 ```text
 C:\Users\你的用户名\Documents\LanguagePet
@@ -87,7 +87,7 @@ DEEPSEEK_API_KEY=你的真实key
 build_windows_exe.bat
 ```
 
-构建完成后发送 `dist\language-pet-v3.3-checkpoint-windows-x64.zip`。不要单独发送 `LanguagePet.exe`，也不要把真实 `.env` 或 API key 打进发布包。
+构建完成后发送 `dist\language-pet-v3.3-windows-x64.zip`。不要单独发送 `LanguagePet.exe`，也不要把真实 `.env` 或 API key 打进发布包。
 
 该发布包包含 Python、PySide6、pyperclip、应用代码、测试说明和诊断复制脚本。用户完整解压后双击 `LanguagePet.exe` 即可。
 
@@ -109,4 +109,4 @@ git diff --cached --check
 - 日志、PID 文件；
 - 包含真实 key 的截图。
 
-然后再提交并推送。当前产物应标记为 `v3.3-checkpoint`，不要误标成已经正式发布的 `v3.3`。
+然后再提交并推送。源码提交、构建产物和发布说明统一标记为 `v3.3`。

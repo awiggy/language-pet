@@ -6,7 +6,7 @@ $lineLimit = 160
 
 $header = @(
     "Language Pet Windows diagnostics"
-    "Package: v3.3-checkpoint"
+    "Package: v3.3"
     "Generated: $([DateTime]::Now.ToString('yyyy-MM-dd HH:mm:ss zzz'))"
     "Windows: $([Environment]::OSVersion.VersionString)"
     "64-bit OS: $([Environment]::Is64BitOperatingSystem)"
