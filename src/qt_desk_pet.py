@@ -43,6 +43,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QSizePolicy,
     QTabWidget,
     QTextEdit,
@@ -711,13 +712,21 @@ HISTORY_TEXT = {
     "zh": {
         "menu": "历史粘贴板",
         "title": "历史粘贴板",
+        "recent": "最近复制",
         "subtitle": "仅保留本次运行中的普通复制文本，最多 30 条",
+        "summary": "本次运行中的 {count} 条内容 · 关闭后自动清空",
         "search": "搜索复制内容…",
         "empty": "还没有可用的复制记录",
         "preview": "选择左侧记录以预览",
         "auto": "启动翻译",
         "pause": "暂停记录",
         "local": "仅本地 · 不翻译",
+        "selected": "已选中",
+        "plain": "纯文本",
+        "today": "今天",
+        "memory": "只存于内存",
+        "characters": "{count} 个字符",
+        "clear_short": "清空",
         "copy": "复制选中内容",
         "translate": "翻译选中内容",
         "delete": "删除",
@@ -728,13 +737,21 @@ HISTORY_TEXT = {
     "en": {
         "menu": "Clipboard history",
         "title": "Clipboard history",
+        "recent": "Recent copies",
         "subtitle": "Ordinary copied text from this session only · up to 30 items",
+        "summary": "{count} items in this session · cleared on exit",
         "search": "Search copied text…",
         "empty": "No clipboard entries yet",
         "preview": "Select an item on the left to preview it",
         "auto": "Translation",
         "pause": "Pause recording",
         "local": "Local only · never translated",
+        "selected": "Selected",
+        "plain": "Plain text",
+        "today": "Today",
+        "memory": "Memory only",
+        "characters": "{count} characters",
+        "clear_short": "Clear",
         "copy": "Copy selected",
         "translate": "Translate selected",
         "delete": "Delete",
@@ -745,13 +762,21 @@ HISTORY_TEXT = {
     "ja": {
         "menu": "クリップボード履歴",
         "title": "クリップボード履歴",
+        "recent": "最近のコピー",
         "subtitle": "今回の起動中の通常テキストのみ・最大30件",
+        "summary": "今回の起動中に {count} 件 · 終了時に消去",
         "search": "コピー内容を検索…",
         "empty": "コピー履歴はまだありません",
         "preview": "左の項目を選択してプレビュー",
         "auto": "翻訳",
         "pause": "記録を一時停止",
         "local": "ローカルのみ・翻訳しない",
+        "selected": "選択中",
+        "plain": "プレーンテキスト",
+        "today": "今日",
+        "memory": "メモリ内のみ",
+        "characters": "{count} 文字",
+        "clear_short": "消去",
         "copy": "選択内容をコピー",
         "translate": "選択内容を翻訳",
         "delete": "削除",
@@ -762,13 +787,21 @@ HISTORY_TEXT = {
     "ko": {
         "menu": "클립보드 기록",
         "title": "클립보드 기록",
+        "recent": "최근 복사",
         "subtitle": "이번 실행의 일반 복사 텍스트만 · 최대 30개",
+        "summary": "이번 실행의 {count}개 항목 · 종료 시 자동 삭제",
         "search": "복사 내용 검색…",
         "empty": "아직 클립보드 기록이 없습니다",
         "preview": "왼쪽 항목을 선택해 미리 보기",
         "auto": "번역",
         "pause": "기록 일시 중지",
         "local": "로컬 전용 · 번역 안 함",
+        "selected": "선택됨",
+        "plain": "일반 텍스트",
+        "today": "오늘",
+        "memory": "메모리에만 저장",
+        "characters": "{count}자",
+        "clear_short": "지우기",
         "copy": "선택 내용 복사",
         "translate": "선택 내용 번역",
         "delete": "삭제",
@@ -779,13 +812,21 @@ HISTORY_TEXT = {
     "fr": {
         "menu": "Historique du presse-papiers",
         "title": "Historique du presse-papiers",
+        "recent": "Copies récentes",
         "subtitle": "Textes copiés pendant cette session uniquement · 30 éléments max.",
+        "summary": "{count} éléments dans cette session · effacés à la fermeture",
         "search": "Rechercher dans les copies…",
         "empty": "Aucun élément copié pour le moment",
         "preview": "Sélectionnez un élément à gauche pour l’aperçu",
         "auto": "Traduction",
         "pause": "Suspendre l’enregistrement",
         "local": "Local uniquement · jamais traduit",
+        "selected": "Sélectionné",
+        "plain": "Texte brut",
+        "today": "Aujourd’hui",
+        "memory": "En mémoire uniquement",
+        "characters": "{count} caractères",
+        "clear_short": "Effacer",
         "copy": "Copier la sélection",
         "translate": "Traduire la sélection",
         "delete": "Supprimer",
@@ -1254,6 +1295,67 @@ class MenuToggleSwitch(QAbstractButton):
         knob_x = 3.0 + (self.width() - knob_size - 6.0) * self._knob_position
         painter.setBrush(QColor("#ffffff"))
         painter.drawEllipse(QRectF(knob_x, 3.0, knob_size, knob_size))
+
+
+class HistoryToggleSwitch(QAbstractButton):
+    """Quiet switch used by the lightweight clipboard history workspace."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setFixedSize(40, 22)
+
+    def setCheckedInstantly(self, checked: bool) -> None:
+        self.blockSignals(True)
+        super().setChecked(bool(checked))
+        self.blockSignals(False)
+        self.update()
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor("#6668e8") if self.isChecked() else QColor("#b8bac5"))
+        painter.drawRoundedRect(QRectF(0.5, 1.0, 39.0, 20.0), 10.0, 10.0)
+        painter.setBrush(QColor("#ffffff"))
+        knob_x = 20.0 if self.isChecked() else 3.0
+        painter.drawEllipse(QRectF(knob_x, 3.0, 16.0, 16.0))
+
+
+class ClipboardHistoryListItemWidget(QWidget):
+    """Language badge plus two-line clipboard summary."""
+
+    def __init__(
+        self,
+        badge: str,
+        preview: str,
+        metadata: str,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(4, 2, 4, 2)
+        layout.setSpacing(11)
+
+        badge_label = QLabel(badge)
+        badge_label.setObjectName("historyLanguageBadge")
+        badge_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        badge_label.setFixedSize(36, 36)
+        layout.addWidget(badge_label, 0, Qt.AlignmentFlag.AlignVCenter)
+
+        copy = QVBoxLayout()
+        copy.setContentsMargins(0, 0, 0, 0)
+        copy.setSpacing(3)
+        preview_label = QLabel(preview)
+        preview_label.setObjectName("historyItemText")
+        preview_label.setWordWrap(True)
+        metadata_label = QLabel(metadata)
+        metadata_label.setObjectName("historyItemMeta")
+        copy.addWidget(preview_label)
+        copy.addWidget(metadata_label)
+        layout.addLayout(copy, 1)
 
 
 class PetWidget(QWidget):
@@ -2104,6 +2206,7 @@ class ClipboardHistoryDialog(OcrThemedDialog):
                 "danger": "#c34e55",
                 "danger_soft": "rgba(232, 93, 102, 0.09)",
             }
+        self._history_colors = colors
         self.setStyleSheet(
             f"""
             QDialog#historyDialog {{
@@ -2128,6 +2231,55 @@ class ClipboardHistoryDialog(OcrThemedDialog):
                 padding: 24px;
                 font-size: 13px;
             }}
+            QLabel#historyLanguageBadge {{
+                color: {colors['accent']};
+                background: {colors['surface']};
+                border: 1px solid {colors['line']};
+                border-radius: 10px;
+                font-size: 11px;
+                font-weight: 700;
+            }}
+            QLabel#historyItemText {{
+                font-size: 13px;
+                font-weight: 500;
+            }}
+            QLabel#historyItemMeta {{
+                color: {colors['muted']};
+                font-size: 10px;
+            }}
+            QLabel#historySelectionBadge {{
+                color: {colors['accent']};
+                background: {colors['accent_soft']};
+                border-radius: 11px;
+                padding: 5px 9px;
+                font-size: 11px;
+                font-weight: 600;
+            }}
+            QLabel#historyPreviewTitle {{
+                color: {colors['text']};
+                background: transparent;
+            }}
+            QLabel#historyPreviewBody {{
+                color: {colors['text']};
+                background: transparent;
+                font-size: 16px;
+            }}
+            QLabel#historyPreviewDetails {{
+                color: {colors['muted']};
+                background: transparent;
+                font-size: 11px;
+            }}
+            QLabel#historyMemoryDot {{
+                color: #49a66d;
+                font-size: 13px;
+            }}
+            QLabel#historyShortcut {{
+                color: {colors['muted']};
+                background: {colors['soft']};
+                border-radius: 8px;
+                padding: 5px 8px;
+                font-size: 11px;
+            }}
             QFrame#historyControl,
             QFrame#historyPanel {{
                 background: {colors['surface']};
@@ -2135,13 +2287,22 @@ class ClipboardHistoryDialog(OcrThemedDialog):
             }}
             QFrame#historyControl {{ border-radius: 12px; }}
             QFrame#historyPanel {{ border-radius: 18px; }}
-            QLineEdit#historySearch {{
-                min-height: 38px;
-                padding: 0 13px;
-                color: {colors['text']};
+            QFrame#historySearchFrame {{
                 background: {colors['soft']};
                 border: 0;
                 border-radius: 11px;
+            }}
+            QLabel#historySearchIcon {{
+                color: {colors['muted']};
+                font-size: 17px;
+                font-weight: 500;
+            }}
+            QLineEdit#historySearch {{
+                min-height: 36px;
+                padding: 0;
+                color: {colors['text']};
+                background: transparent;
+                border: 0;
                 selection-background-color: {colors['accent']};
             }}
             QListWidget#historyList {{
@@ -2153,7 +2314,7 @@ class ClipboardHistoryDialog(OcrThemedDialog):
                 selection-background-color: transparent;
             }}
             QListWidget#historyList::item {{
-                padding: 9px 11px;
+                padding: 5px 7px;
                 margin: 2px 0;
                 border-radius: 12px;
             }}
@@ -2164,12 +2325,10 @@ class ClipboardHistoryDialog(OcrThemedDialog):
                 color: {colors['text']};
                 background: {colors['accent_soft']};
             }}
-            QTextEdit#historyPreview {{
-                color: {colors['text']};
+            QScrollArea#historyPreviewScroll,
+            QScrollArea#historyPreviewScroll > QWidget > QWidget {{
                 background: transparent;
                 border: 0;
-                padding: 18px 22px;
-                selection-background-color: {colors['accent']};
             }}
             QFrame#historyDivider {{
                 min-height: 1px;
@@ -2204,6 +2363,24 @@ class ClipboardHistoryDialog(OcrThemedDialog):
                 color: {colors['danger']};
                 background: {colors['danger_soft']};
             }}
+            QPushButton#historyIconButton {{
+                min-width: 34px;
+                max-width: 34px;
+                min-height: 34px;
+                max-height: 34px;
+                padding: 0;
+                color: {colors['muted']};
+                background: {colors['soft']};
+                border-radius: 10px;
+                font-size: 15px;
+            }}
+            QPushButton#historyClear {{
+                min-height: 28px;
+                padding: 0 6px;
+                color: {colors['muted']};
+                background: transparent;
+                font-weight: 500;
+            }}
             QScrollBar:vertical {{
                 width: 8px;
                 margin: 4px 2px;
@@ -2218,6 +2395,8 @@ class ClipboardHistoryDialog(OcrThemedDialog):
             QScrollBar::sub-line:vertical {{ height: 0; }}
             """
         )
+        if hasattr(self, "preview_title_label"):
+            self._selection_changed(self.entry_list.currentItem(), None)
 
     def __init__(self, interface_language: str) -> None:
         super().__init__(frameless=False, always_on_top=False)
@@ -2225,28 +2404,30 @@ class ClipboardHistoryDialog(OcrThemedDialog):
         self._entries: dict[int, ClipboardHistoryEntry] = {}
         self.setObjectName("historyDialog")
         self.setWindowTitle(history_text(interface_language, "title"))
-        self.resize(940, 650)
-        self.setMinimumSize(720, 500)
+        self.resize(1200, 680)
+        self.setMinimumSize(800, 520)
         self._apply_system_theme(self.ocr_theme_dark)
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(20, 20, 20, 20)
-        root.setSpacing(15)
+        root.setContentsMargins(26, 24, 26, 24)
+        root.setSpacing(18)
 
         header = QHBoxLayout()
         header.setSpacing(18)
         heading = QVBoxLayout()
         heading.setSpacing(5)
-        title = QLabel(history_text(interface_language, "title"))
+        title = QLabel(history_text(interface_language, "recent"))
         title.setObjectName("historyTitle")
-        subtitle = QLabel(history_text(interface_language, "subtitle"))
-        subtitle.setObjectName("historyMuted")
+        self.subtitle_label = QLabel(
+            history_text(interface_language, "summary").format(count=0)
+        )
+        self.subtitle_label.setObjectName("historyMuted")
         heading.addWidget(title)
-        heading.addWidget(subtitle)
+        heading.addWidget(self.subtitle_label)
         header.addLayout(heading, 1)
 
-        self.auto_checkbox = MenuToggleSwitch()
-        self.pause_checkbox = MenuToggleSwitch()
+        self.auto_checkbox = HistoryToggleSwitch()
+        self.pause_checkbox = HistoryToggleSwitch()
         self.auto_checkbox.toggled.connect(self.auto_translate_changed.emit)
         self.pause_checkbox.toggled.connect(
             lambda paused: self.recording_changed.emit(not paused)
@@ -2261,6 +2442,9 @@ class ClipboardHistoryDialog(OcrThemedDialog):
                 history_text(interface_language, "pause"), self.pause_checkbox
             )
         )
+        shortcut_label = QLabel("⌃⌥K")
+        shortcut_label.setObjectName("historyShortcut")
+        header.addWidget(shortcut_label)
         root.addLayout(header)
 
         body = QHBoxLayout()
@@ -2275,17 +2459,27 @@ class ClipboardHistoryDialog(OcrThemedDialog):
         search_row = QWidget()
         search_layout = QVBoxLayout(search_row)
         search_layout.setContentsMargins(13, 13, 13, 10)
+        search_frame = QFrame()
+        search_frame.setObjectName("historySearchFrame")
+        search_frame_layout = QHBoxLayout(search_frame)
+        search_frame_layout.setContentsMargins(12, 2, 10, 2)
+        search_frame_layout.setSpacing(8)
+        search_icon = QLabel("⌕")
+        search_icon.setObjectName("historySearchIcon")
+        search_icon.setFixedWidth(18)
+        search_frame_layout.addWidget(search_icon)
         self.search_input = QLineEdit()
         self.search_input.setObjectName("historySearch")
         self.search_input.setClearButtonEnabled(True)
         self.search_input.setPlaceholderText(history_text(interface_language, "search"))
         self.search_input.textChanged.connect(self._apply_search)
-        search_layout.addWidget(self.search_input)
+        search_frame_layout.addWidget(self.search_input, 1)
+        search_layout.addWidget(search_frame)
         list_layout.addWidget(search_row)
 
         self.entry_list = QListWidget()
         self.entry_list.setObjectName("historyList")
-        self.entry_list.setMinimumWidth(280)
+        self.entry_list.setMinimumWidth(320)
         self.entry_list.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
@@ -2305,16 +2499,24 @@ class ClipboardHistoryDialog(OcrThemedDialog):
         list_footer = QWidget()
         list_footer_layout = QHBoxLayout(list_footer)
         list_footer_layout.setContentsMargins(16, 11, 12, 12)
-        self.count_label = QLabel("0 / 30")
+        memory_dot = QLabel("●")
+        memory_dot.setObjectName("historyMemoryDot")
+        self.count_label = QLabel(
+            f"{history_text(interface_language, 'memory')} · 0 / 30"
+        )
         self.count_label.setObjectName("historyCount")
-        self.clear_button = QPushButton(history_text(interface_language, "clear"))
+        self.clear_button = QPushButton(
+            history_text(interface_language, "clear_short")
+        )
+        self.clear_button.setObjectName("historyClear")
         self.clear_button.setFlat(True)
         self.clear_button.clicked.connect(self.clear_requested.emit)
+        list_footer_layout.addWidget(memory_dot)
         list_footer_layout.addWidget(self.count_label)
         list_footer_layout.addStretch(1)
         list_footer_layout.addWidget(self.clear_button)
         list_layout.addWidget(list_footer)
-        body.addWidget(list_panel, 2)
+        body.addWidget(list_panel, 1)
 
         preview_panel = QFrame()
         preview_panel.setObjectName("historyPanel")
@@ -2324,7 +2526,7 @@ class ClipboardHistoryDialog(OcrThemedDialog):
 
         preview_header = QWidget()
         preview_header_layout = QHBoxLayout(preview_header)
-        preview_header_layout.setContentsMargins(21, 15, 18, 14)
+        preview_header_layout.setContentsMargins(21, 13, 15, 12)
         self.preview_meta_label = QLabel(history_text(interface_language, "preview"))
         self.preview_meta_label.setObjectName("historyMeta")
         preview_header_layout.addWidget(self.preview_meta_label, 1)
@@ -2332,14 +2534,68 @@ class ClipboardHistoryDialog(OcrThemedDialog):
         self.local_only_label.setObjectName("historyMeta")
         self.local_only_label.hide()
         preview_header_layout.addWidget(self.local_only_label)
+        self.header_copy_button = QPushButton("⧉")
+        self.header_copy_button.setObjectName("historyIconButton")
+        self.header_copy_button.setToolTip(history_text(interface_language, "copy"))
+        self.header_copy_button.clicked.connect(self._request_copy)
+        self.header_delete_button = QPushButton("⌫")
+        self.header_delete_button.setObjectName("historyIconButton")
+        self.header_delete_button.setToolTip(history_text(interface_language, "delete"))
+        self.header_delete_button.clicked.connect(self._request_delete)
+        preview_header_layout.addWidget(self.header_copy_button)
+        preview_header_layout.addWidget(self.header_delete_button)
         preview_column.addWidget(preview_header)
         preview_column.addWidget(self._divider())
 
-        self.preview = QTextEdit()
-        self.preview.setObjectName("historyPreview")
-        self.preview.setReadOnly(True)
-        self.preview.setPlaceholderText(history_text(interface_language, "preview"))
-        preview_column.addWidget(self.preview, 1)
+        self.preview_scroll = QScrollArea()
+        self.preview_scroll.setObjectName("historyPreviewScroll")
+        self.preview_scroll.setWidgetResizable(True)
+        self.preview_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        preview_canvas = QWidget()
+        preview_canvas_layout = QVBoxLayout(preview_canvas)
+        preview_canvas_layout.setContentsMargins(30, 30, 30, 30)
+        preview_canvas_layout.addStretch(1)
+
+        preview_center_row = QHBoxLayout()
+        preview_center_row.addStretch(1)
+        preview_content = QWidget()
+        preview_content.setMaximumWidth(740)
+        preview_content_layout = QVBoxLayout(preview_content)
+        preview_content_layout.setContentsMargins(0, 0, 0, 0)
+        preview_content_layout.setSpacing(15)
+        self.selection_badge_label = QLabel()
+        self.selection_badge_label.setObjectName("historySelectionBadge")
+        self.selection_badge_label.setSizePolicy(
+            QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
+        )
+        self.preview_title_label = QLabel()
+        self.preview_title_label.setObjectName("historyPreviewTitle")
+        self.preview_title_label.setWordWrap(True)
+        self.preview_title_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        self.preview_body_label = QLabel()
+        self.preview_body_label.setObjectName("historyPreviewBody")
+        self.preview_body_label.setWordWrap(True)
+        self.preview_body_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        self.preview_details_label = QLabel()
+        self.preview_details_label.setObjectName("historyPreviewDetails")
+        preview_content_layout.addWidget(
+            self.selection_badge_label, 0, Qt.AlignmentFlag.AlignLeft
+        )
+        preview_content_layout.addWidget(self.preview_title_label)
+        preview_content_layout.addWidget(self.preview_body_label)
+        preview_content_layout.addWidget(self.preview_details_label)
+        preview_center_row.addWidget(preview_content, 8)
+        preview_center_row.addStretch(1)
+        preview_canvas_layout.addLayout(preview_center_row)
+        preview_canvas_layout.addStretch(1)
+        self.preview_scroll.setWidget(preview_canvas)
+        preview_column.addWidget(self.preview_scroll, 1)
         preview_column.addWidget(self._divider())
 
         action_row = QWidget()
@@ -2349,15 +2605,15 @@ class ClipboardHistoryDialog(OcrThemedDialog):
         self.delete_button = QPushButton(history_text(interface_language, "delete"))
         self.delete_button.setObjectName("historyDanger")
         self.translate_button = QPushButton(history_text(interface_language, "translate"))
+        self.translate_button.setObjectName("historyPrimary")
         self.copy_button = QPushButton(history_text(interface_language, "copy"))
-        self.copy_button.setObjectName("historyPrimary")
         self.delete_button.clicked.connect(self._request_delete)
         self.translate_button.clicked.connect(self._request_translate)
         self.copy_button.clicked.connect(self._request_copy)
         actions.addWidget(self.delete_button)
         actions.addStretch(1)
-        actions.addWidget(self.translate_button)
         actions.addWidget(self.copy_button)
+        actions.addWidget(self.translate_button)
         preview_column.addWidget(action_row)
         body.addWidget(preview_panel, 3)
         root.addLayout(body, 1)
@@ -2370,12 +2626,12 @@ class ClipboardHistoryDialog(OcrThemedDialog):
         return divider
 
     @staticmethod
-    def _control_pill(label_text: str, toggle: MenuToggleSwitch) -> QFrame:
+    def _control_pill(label_text: str, toggle: HistoryToggleSwitch) -> QFrame:
         frame = QFrame()
         frame.setObjectName("historyControl")
         layout = QHBoxLayout(frame)
-        layout.setContentsMargins(12, 8, 10, 8)
-        layout.setSpacing(10)
+        layout.setContentsMargins(10, 6, 8, 6)
+        layout.setSpacing(8)
         label = QLabel(label_text)
         label.setObjectName("historyControlLabel")
         layout.addWidget(label)
@@ -2407,19 +2663,34 @@ class ClipboardHistoryDialog(OcrThemedDialog):
     ) -> None:
         self.entry_list.blockSignals(True)
         self.entry_list.clear()
-        self.count_label.setText(f"{len(entries)} / 30")
+        total_count = len(self._entries)
+        self.subtitle_label.setText(
+            history_text(self.interface_language, "summary").format(
+                count=total_count
+            )
+        )
+        self.count_label.setText(
+            f"{history_text(self.interface_language, 'memory')} · "
+            f"{total_count} / 30"
+        )
         selected_row = -1
         for row, entry in enumerate(entries):
             compact = " ".join(entry.text.split())
-            preview = compact if len(compact) <= 54 else compact[:51].rstrip() + "…"
+            preview = compact if len(compact) <= 70 else compact[:67].rstrip() + "…"
             prefix = entry.language.upper() if entry.language != "unknown" else "LOCAL"
             captured = time.strftime("%H:%M", time.localtime(entry.captured_at))
-            item = QListWidgetItem(
-                f"{preview}\n{captured}  ·  {prefix}  ·  {len(entry.text)}"
-            )
-            item.setSizeHint(QSize(0, 58))
+            item = QListWidgetItem()
+            item.setSizeHint(QSize(0, 74))
             item.setData(Qt.ItemDataRole.UserRole, entry.entry_id)
             self.entry_list.addItem(item)
+            self.entry_list.setItemWidget(
+                item,
+                ClipboardHistoryListItemWidget(
+                    self._entry_badge(entry),
+                    preview,
+                    f"{captured}  ·  {prefix}  ·  {len(entry.text)}",
+                ),
+            )
             if entry.entry_id == selected_id:
                 selected_row = row
         self.entry_list.blockSignals(False)
@@ -2443,23 +2714,85 @@ class ClipboardHistoryDialog(OcrThemedDialog):
     def _selection_changed(self, current, _previous) -> None:
         entry_id = self._selected_id() if current is not None else None
         entry = self._entries.get(entry_id) if entry_id is not None else None
-        self.preview.setPlainText(entry.text if entry is not None else "")
         self.local_only_label.setVisible(bool(entry and entry.local_only))
         if entry is not None:
             captured = time.strftime("%H:%M", time.localtime(entry.captured_at))
             prefix = entry.language.upper() if entry.language != "unknown" else "LOCAL"
             self.preview_meta_label.setText(
-                f"{captured}  ·  {prefix}  ·  {len(entry.text)}"
+                f"{history_text(self.interface_language, 'today')} {captured}"
+                f"  ·  {history_text(self.interface_language, 'plain')}"
+            )
+            title_text, body_text = self._preview_parts(entry.text)
+            language_name = LANGUAGE_NAMES_UI.get(
+                self.interface_language, LANGUAGE_NAMES_UI["en"]
+            ).get(entry.language, prefix)
+            self.selection_badge_label.setText(
+                f"●  {language_name} · "
+                f"{history_text(self.interface_language, 'selected')}"
+            )
+            self.selection_badge_label.show()
+            self.preview_title_label.setText(title_text)
+            title_size = 26 if len(title_text) <= 120 else 22
+            if len(entry.text) > 650:
+                title_size = 18
+            self.preview_title_label.setStyleSheet(
+                f"font-size: {title_size}px; font-weight: 700; line-height: 1.25;"
+            )
+            self.preview_body_label.setText(body_text)
+            self.preview_body_label.setVisible(bool(body_text))
+            self.preview_details_label.setText(
+                history_text(self.interface_language, "characters").format(
+                    count=len(entry.text)
+                )
+                + "  ·  "
+                + history_text(self.interface_language, "memory")
             )
         else:
             self.preview_meta_label.setText(
                 history_text(self.interface_language, "preview")
             )
+            self.selection_badge_label.hide()
+            self.preview_title_label.setText(
+                history_text(self.interface_language, "preview")
+            )
+            self.preview_title_label.setStyleSheet(
+                "font-size: 16px; font-weight: 500;"
+            )
+            self.preview_body_label.clear()
+            self.preview_body_label.hide()
+            self.preview_details_label.clear()
         enabled = entry is not None
         self.copy_button.setEnabled(enabled)
         self.delete_button.setEnabled(enabled)
         self.translate_button.setEnabled(enabled and not entry.local_only)
+        self.header_copy_button.setEnabled(enabled)
+        self.header_delete_button.setEnabled(enabled)
         self.clear_button.setEnabled(bool(self._entries))
+
+    @staticmethod
+    def _entry_badge(entry: ClipboardHistoryEntry) -> str:
+        if entry.local_only:
+            return "↗"
+        return {
+            "en": "EN",
+            "zh": "中",
+            "ja": "日",
+            "ko": "한",
+            "fr": "FR",
+        }.get(entry.language, "•")
+
+    @staticmethod
+    def _preview_parts(text: str) -> tuple[str, str]:
+        normalized = "\n".join(line.strip() for line in text.splitlines()).strip()
+        if not normalized:
+            return "", ""
+        paragraphs = [part.strip() for part in normalized.split("\n") if part.strip()]
+        if len(paragraphs) > 1:
+            return paragraphs[0], "\n\n".join(paragraphs[1:])
+        sentence = re.match(r"^(.+?[.!?。！？])(?:\s+|$)(.*)$", normalized, re.S)
+        if sentence and sentence.group(2).strip():
+            return sentence.group(1).strip(), sentence.group(2).strip()
+        return normalized, ""
 
     def _request_copy(self) -> None:
         entry_id = self._selected_id()
