@@ -1968,7 +1968,7 @@ class ClipboardHistoryDialog(OcrThemedDialog):
     recording_changed = Signal(bool)
 
     def __init__(self, interface_language: str) -> None:
-        super().__init__(frameless=False, always_on_top=True)
+        super().__init__(frameless=False, always_on_top=False)
         self.interface_language = interface_language
         self._entries: dict[int, ClipboardHistoryEntry] = {}
         self.setWindowTitle(history_text(interface_language, "title"))
@@ -3521,7 +3521,7 @@ class QtDeskPet(QObject):
         self.clipboard_history_dialog.raise_()
         self.clipboard_history_dialog.activateWindow()
         self.pet.note_activity("clipboard_history")
-        logging.info("qt_clipboard_history_opened topmost=true")
+        logging.info("qt_clipboard_history_opened activation=one_shot topmost=false")
 
     def _toggle_clipboard_history(self) -> None:
         if (
