@@ -203,7 +203,7 @@ class ScreenshotInteractionTests(unittest.TestCase):
                 ClipboardHistoryEntry(
                     1,
                     source,
-                    "en",
+                    "zh",
                     False,
                     1.0,
                     "ocr",
@@ -216,6 +216,11 @@ class ScreenshotInteractionTests(unittest.TestCase):
         self.assertTrue(dialog.preview_body_label.isVisible())
         self.assertEqual(dialog.preview_body_label.text(), source)
         self.assertIn("font-size: 17px", dialog.preview_body_label.styleSheet())
+        self.assertIn("font-weight: 400", dialog.preview_body_label.styleSheet())
+        self.assertIn("PingFang SC", dialog.preview_body_label.styleSheet())
+        self.assertEqual(
+            dialog.preview_body_label.textFormat(), Qt.TextFormat.PlainText
+        )
         self.assertIn("OCR", dialog.selection_badge_label.text())
         dialog.close()
 

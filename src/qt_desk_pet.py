@@ -2588,6 +2588,7 @@ class ClipboardHistoryDialog(OcrThemedDialog):
         self.preview_body_label = QLabel()
         self.preview_body_label.setObjectName("historyPreviewBody")
         self.preview_body_label.setWordWrap(True)
+        self.preview_body_label.setTextFormat(Qt.TextFormat.PlainText)
         self.preview_body_label.setTextInteractionFlags(
             Qt.TextInteractionFlag.TextSelectableByMouse
         )
@@ -2754,8 +2755,10 @@ class ClipboardHistoryDialog(OcrThemedDialog):
                 self.preview_title_label.clear()
                 self.preview_title_label.hide()
                 self.preview_body_label.setText(entry.text)
+                font_family = self._ocr_preview_font_family(entry.language)
                 self.preview_body_label.setStyleSheet(
-                    "font-size: 17px; font-weight: 500; line-height: 1.55;"
+                    f"font-family: '{font_family}'; font-size: 17px; "
+                    "font-weight: 400; line-height: 1.55;"
                 )
                 self.preview_body_label.show()
             else:
@@ -2813,6 +2816,33 @@ class ClipboardHistoryDialog(OcrThemedDialog):
             "ko": "한",
             "fr": "FR",
         }.get(entry.language, "•")
+
+    @staticmethod
+    def _ocr_preview_font_family(language: str) -> str:
+        """Use one real family for Latin and the detected CJK script.
+
+        Leaving Qt to combine the platform UI font with a fallback CJK font can
+        make Latin fragments look larger and heavier than adjacent OCR text.
+        These families include matching Latin glyphs, so one OCR entry keeps a
+        consistent visual weight.
+        """
+        if sys.platform == "darwin":
+            return {
+                "zh": "PingFang SC",
+                "ja": "Hiragino Sans",
+                "ko": "Apple SD Gothic Neo",
+            }.get(language, ".AppleSystemUIFont")
+        if sys.platform == "win32":
+            return {
+                "zh": "Microsoft YaHei UI",
+                "ja": "Yu Gothic UI",
+                "ko": "Malgun Gothic",
+            }.get(language, "Segoe UI")
+        return {
+            "zh": "Noto Sans CJK SC",
+            "ja": "Noto Sans CJK JP",
+            "ko": "Noto Sans CJK KR",
+        }.get(language, "Noto Sans")
 
     @staticmethod
     def _preview_parts(text: str) -> tuple[str, str]:
