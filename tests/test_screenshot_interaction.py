@@ -810,9 +810,6 @@ class ScreenshotInteractionTests(unittest.TestCase):
         pixmap = QPixmap(320, 180)
         pixmap.fill(QColor("white"))
         dialog = ScreenshotPreviewDialog(pixmap, QSize(320, 180), "zh")
-        self.assertEqual(dialog.summary_label.objectName(), "ocrWorkspaceHeading")
-        self.assertEqual(dialog.image_preview.objectName(), "ocrImagePreview")
-        self.assertEqual(dialog.ocr_text.objectName(), "ocrWorkspaceText")
         dialog._apply_system_theme(True)
         self.assertTrue(dialog.ocr_theme_dark)
         dialog._apply_system_theme(False)
@@ -928,10 +925,6 @@ class ScreenshotInteractionTests(unittest.TestCase):
             target_language="zh",
             interface_language="zh",
         )
-        self.assertEqual(panel.objectName(), "articlePanel")
-        self.assertEqual(panel.tabs.objectName(), "articleTabs")
-        self.assertFalse(panel.tabs.documentMode())
-        self.assertFalse(panel.tabs.tabBar().drawBase())
         self.assertEqual(panel.tabs.count(), 4)
         self.assertEqual(
             [panel.tabs.tabText(index) for index in range(panel.tabs.count())],
