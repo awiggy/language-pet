@@ -30,6 +30,18 @@ class ClipboardHistoryStoreTests(unittest.TestCase):
         self.assertTrue(is_probable_url_clipboard("www.example.com/path"))
         self.assertFalse(is_probable_url_clipboard("Read https://example.com today."))
 
+    def test_ocr_source_kind_is_preserved_and_replaces_duplicate_copy(self) -> None:
+        store = ClipboardHistoryStore()
+        store.add("Recognized screenshot text", "en")
+        entry = store.add(
+            "Recognized screenshot text",
+            "en",
+            source_kind="ocr",
+        )
+        self.assertIsNotNone(entry)
+        self.assertEqual(len(store.entries), 1)
+        self.assertEqual(store.entries[0].source_kind, "ocr")
+
 
 if __name__ == "__main__":
     unittest.main()

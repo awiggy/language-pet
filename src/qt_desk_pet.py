@@ -732,6 +732,8 @@ HISTORY_TEXT = {
         "delete": "删除",
         "clear": "清空全部",
         "copied": "已复制。现在可切换到其他会话或软件粘贴。",
+        "ocr_copied_paused": "OCR 文字已复制。当前暂停记录，因此没有加入历史粘贴板。",
+        "ocr_copied_too_large": "OCR 文字已复制，但内容过长，没有加入历史粘贴板。",
         "local_blocked": "网址或路径仅保存在本地历史中，不会发送给翻译 API。",
     },
     "en": {
@@ -757,6 +759,8 @@ HISTORY_TEXT = {
         "delete": "Delete",
         "clear": "Clear all",
         "copied": "Copied. Switch to another chat or app and paste it there.",
+        "ocr_copied_paused": "OCR text was copied. Recording is paused, so it was not added to clipboard history.",
+        "ocr_copied_too_large": "OCR text was copied, but it was too long to add to clipboard history.",
         "local_blocked": "URLs and paths stay in local history and are never sent to the translation API.",
     },
     "ja": {
@@ -782,6 +786,8 @@ HISTORY_TEXT = {
         "delete": "削除",
         "clear": "すべて消去",
         "copied": "コピーしました。別の会話やアプリに貼り付けられます。",
+        "ocr_copied_paused": "OCRテキストをコピーしました。記録が一時停止中のため、履歴には追加していません。",
+        "ocr_copied_too_large": "OCRテキストをコピーしましたが、長すぎるため履歴には追加していません。",
         "local_blocked": "URLとパスはローカル履歴だけに保存され、翻訳APIには送信されません。",
     },
     "ko": {
@@ -807,6 +813,8 @@ HISTORY_TEXT = {
         "delete": "삭제",
         "clear": "모두 지우기",
         "copied": "복사했습니다. 다른 대화나 앱에 붙여넣을 수 있습니다.",
+        "ocr_copied_paused": "OCR 텍스트를 복사했습니다. 기록이 일시 중지되어 기록에는 추가하지 않았습니다.",
+        "ocr_copied_too_large": "OCR 텍스트를 복사했지만 너무 길어 기록에는 추가하지 않았습니다.",
         "local_blocked": "URL과 경로는 로컬 기록에만 저장되며 번역 API로 전송되지 않습니다.",
     },
     "fr": {
@@ -832,6 +840,8 @@ HISTORY_TEXT = {
         "delete": "Supprimer",
         "clear": "Tout effacer",
         "copied": "Copié. Vous pouvez le coller dans une autre conversation ou application.",
+        "ocr_copied_paused": "Le texte OCR a été copié. L’enregistrement est suspendu, il n’a donc pas été ajouté à l’historique.",
+        "ocr_copied_too_large": "Le texte OCR a été copié, mais il est trop long pour être ajouté à l’historique.",
         "local_blocked": "Les URL et chemins restent dans l’historique local et ne sont jamais envoyés à l’API.",
     },
 }
@@ -2647,6 +2657,14 @@ class ClipboardHistoryDialog(OcrThemedDialog):
         self._entries = {entry.entry_id: entry for entry in entries}
         self._populate(entries, selected_id)
 
+    def select_entry(self, entry_id: int) -> None:
+        for row in range(self.entry_list.count()):
+            item = self.entry_list.item(row)
+            if item.data(Qt.ItemDataRole.UserRole) == entry_id:
+                self.entry_list.setCurrentRow(row)
+                self.entry_list.scrollToItem(item)
+                return
+
     def _apply_search(self, query: str) -> None:
         needle = query.strip().casefold()
         entries = tuple(
@@ -2679,6 +2697,7 @@ class ClipboardHistoryDialog(OcrThemedDialog):
             preview = compact if len(compact) <= 70 else compact[:67].rstrip() + "…"
             prefix = entry.language.upper() if entry.language != "unknown" else "LOCAL"
             captured = time.strftime("%H:%M", time.localtime(entry.captured_at))
+            source_marker = "  ·  OCR" if entry.source_kind == "ocr" else ""
             item = QListWidgetItem()
             item.setSizeHint(QSize(0, 74))
             item.setData(Qt.ItemDataRole.UserRole, entry.entry_id)
@@ -2688,7 +2707,7 @@ class ClipboardHistoryDialog(OcrThemedDialog):
                 ClipboardHistoryListItemWidget(
                     self._entry_badge(entry),
                     preview,
-                    f"{captured}  ·  {prefix}  ·  {len(entry.text)}",
+                    f"{captured}{source_marker}  ·  {prefix}  ·  {len(entry.text)}",
                 ),
             )
             if entry.entry_id == selected_id:
@@ -2727,7 +2746,8 @@ class ClipboardHistoryDialog(OcrThemedDialog):
                 self.interface_language, LANGUAGE_NAMES_UI["en"]
             ).get(entry.language, prefix)
             self.selection_badge_label.setText(
-                f"●  {language_name} · "
+                f"●  {language_name}"
+                f"{' · OCR' if entry.source_kind == 'ocr' else ''} · "
                 f"{history_text(self.interface_language, 'selected')}"
             )
             self.selection_badge_label.show()
@@ -2744,6 +2764,7 @@ class ClipboardHistoryDialog(OcrThemedDialog):
                 history_text(self.interface_language, "characters").format(
                     count=len(entry.text)
                 )
+                + ("  ·  OCR" if entry.source_kind == "ocr" else "")
                 + "  ·  "
                 + history_text(self.interface_language, "memory")
             )
@@ -4269,6 +4290,79 @@ class QtDeskPet(QObject):
         )
         self._refresh_clipboard_history_dialog()
 
+    def _save_ocr_copy_result(
+        self,
+        text: str,
+        *,
+        confidence: float,
+    ) -> ClipboardHistoryEntry | None:
+        candidate = text.strip()
+        if not candidate:
+            return None
+
+        self.suppressed_clipboard_text = candidate
+        self.last_clipboard_text = candidate
+        self.clipboard.setText(candidate)
+        self.latest_ocr_is_most_recent = False
+
+        if not self.clipboard_history_recording:
+            logging.info(
+                "qt_ocr_copy_saved history=false reason=recording_paused chars=%s confidence=%.3f",
+                len(candidate),
+                confidence,
+            )
+            self._show_bubble(
+                TranslationResult(
+                    "system",
+                    history_text(self.interface_language, "ocr_copied_paused"),
+                )
+            )
+            return None
+        if len(candidate) > ARTICLE_INPUT_MAX_CHARS:
+            logging.info(
+                "qt_ocr_copy_saved history=false reason=too_large chars=%s confidence=%.3f",
+                len(candidate),
+                confidence,
+            )
+            self._show_bubble(
+                TranslationResult(
+                    "system",
+                    history_text(self.interface_language, "ocr_copied_too_large"),
+                )
+            )
+            return None
+
+        local_only = bool(
+            is_probable_file_path_clipboard(candidate)
+            or is_probable_url_clipboard(candidate)
+            or is_probable_sensitive_or_non_language_clipboard(candidate)
+        )
+        language = "unknown" if local_only else detect_text_language(candidate)
+        if language == "unknown":
+            local_only = True
+        entry = self.clipboard_history.add(
+            candidate,
+            language,
+            local_only=local_only,
+            source_kind="ocr",
+        )
+        if entry is None:
+            return None
+        logging.info(
+            "qt_ocr_copy_saved history=true id=%s chars=%s language=%s local_only=%s confidence=%.3f count=%s",
+            entry.entry_id,
+            len(entry.text),
+            entry.language,
+            entry.local_only,
+            confidence,
+            len(self.clipboard_history.entries),
+        )
+        self._refresh_clipboard_history_dialog()
+        self._open_clipboard_history()
+        if self.clipboard_history_dialog is not None:
+            self.clipboard_history_dialog.select_entry(entry.entry_id)
+        return entry
+
     def _copy_clipboard_history_entry(self, entry_id: int) -> None:
         entry = self.clipboard_history.get(entry_id)
         if entry is None:
@@ -4547,6 +4641,35 @@ class QtDeskPet(QObject):
         if self.screenshot_preview is not preview:
             logging.info("qt_screenshot_ocr_stale_result_ignored")
             return
+        if not self.auto_translate_enabled:
+            recognized = result.text.strip()
+            logging.info(
+                "qt_screenshot_ocr_copy_only backend=%s chars=%s lines=%s confidence=%.3f",
+                result.backend,
+                len(recognized),
+                result.line_count,
+                result.confidence,
+            )
+            if recognized:
+                self.pet.play_success()
+                self._save_ocr_copy_result(
+                    recognized,
+                    confidence=result.confidence,
+                )
+            else:
+                self.pet.set_state("error")
+                self._show_bubble(
+                    TranslationResult(
+                        "system",
+                        ui_text(self.interface_language, "ocr_empty"),
+                    )
+                )
+            if self.screenshot_preview is preview:
+                self.screenshot_preview = None
+            preview.close()
+            preview.deleteLater()
+            self._clear_ocr_context()
+            return
         preview.set_ocr_result(result)
         route, source_language, unit_count = classify_ocr_route(result.text)
         workspace_kind = (
@@ -4603,6 +4726,25 @@ class QtDeskPet(QObject):
     ) -> None:
         if self.screenshot_preview is not preview:
             logging.info("qt_screenshot_ocr_stale_error_ignored")
+            return
+        if not self.auto_translate_enabled:
+            logging.info("qt_screenshot_ocr_copy_only_failed message=%s", message)
+            self.pet.set_state("error")
+            self._show_bubble(
+                TranslationResult(
+                    "system",
+                    ui_text(
+                        self.interface_language,
+                        "ocr_failed",
+                        message=message,
+                    ),
+                )
+            )
+            if self.screenshot_preview is preview:
+                self.screenshot_preview = None
+            preview.close()
+            preview.deleteLater()
+            self._clear_ocr_context()
             return
         preview.set_ocr_error(message)
         self.pet.set_state("error")

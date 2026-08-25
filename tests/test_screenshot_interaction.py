@@ -26,6 +26,7 @@ from src.qt_desk_pet import (
 )
 from src.ocr_backend import OcrResult
 from src.desk_pet_v2 import TranslationResult, translation_mode_for
+from src.clipboard_history import ClipboardHistoryStore
 
 
 class ScreenshotInteractionTests(unittest.TestCase):
@@ -123,6 +124,75 @@ class ScreenshotInteractionTests(unittest.TestCase):
         self.assertEqual(dialog.windowTitle(), HISTORY_TEXT["zh"]["title"])
         self.assertLessEqual(dialog.minimumWidth(), dialog.width())
         dialog.close()
+
+    def test_ocr_copy_only_saves_to_clipboard_history_with_source_marker(self) -> None:
+        clipboard_values = []
+        selected = []
+        refreshed = []
+        opened = []
+        history = ClipboardHistoryStore()
+        controller = SimpleNamespace(
+            suppressed_clipboard_text="",
+            last_clipboard_text="",
+            clipboard=SimpleNamespace(setText=clipboard_values.append),
+            latest_ocr_is_most_recent=True,
+            clipboard_history_recording=True,
+            clipboard_history=history,
+            interface_language="zh",
+            _refresh_clipboard_history_dialog=lambda: refreshed.append(True),
+            _open_clipboard_history=lambda: opened.append(True),
+            clipboard_history_dialog=SimpleNamespace(
+                select_entry=selected.append,
+            ),
+        )
+
+        entry = QtDeskPet._save_ocr_copy_result(
+            controller,
+            "Recognized screenshot text.",
+            confidence=0.93,
+        )
+
+        self.assertIsNotNone(entry)
+        self.assertEqual(entry.source_kind, "ocr")
+        self.assertEqual(clipboard_values, [entry.text])
+        self.assertEqual(refreshed, [True])
+        self.assertEqual(opened, [True])
+        self.assertEqual(selected, [entry.entry_id])
+
+    def test_ocr_success_skips_review_when_translation_is_off(self) -> None:
+        pixmap = QPixmap(240, 120)
+        pixmap.fill(QColor("white"))
+        preview = ScreenshotPreviewDialog(pixmap, QSize(240, 120), "zh")
+        saved = []
+        cleared = []
+        successes = []
+        controller = SimpleNamespace(
+            screenshot_preview=preview,
+            auto_translate_enabled=False,
+            interface_language="zh",
+            pet=SimpleNamespace(
+                play_success=lambda: successes.append(True),
+                set_state=lambda _state: None,
+            ),
+            _save_ocr_copy_result=lambda text, **kwargs: saved.append(
+                (text, kwargs)
+            ),
+            _show_bubble=lambda _result: None,
+            _clear_ocr_context=lambda: cleared.append(True),
+        )
+        result = OcrResult(
+            text="Recognized screenshot text.",
+            confidence=0.94,
+            line_count=1,
+            backend="test",
+        )
+
+        QtDeskPet._screenshot_ocr_succeeded(controller, preview, result)
+
+        self.assertEqual(saved, [(result.text, {"confidence": 0.94})])
+        self.assertEqual(successes, [True])
+        self.assertEqual(cleared, [True])
+        self.assertIsNone(controller.screenshot_preview)
 
     def test_auto_translate_context_action_emits_and_reflects_state(self) -> None:
         pet = PetWidget()

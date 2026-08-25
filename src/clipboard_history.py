@@ -14,6 +14,7 @@ class ClipboardHistoryEntry:
     language: str
     local_only: bool
     captured_at: float
+    source_kind: str = "clipboard"
 
 
 class ClipboardHistoryStore:
@@ -35,6 +36,7 @@ class ClipboardHistoryStore:
         *,
         local_only: bool = False,
         captured_at: float | None = None,
+        source_kind: str = "clipboard",
     ) -> ClipboardHistoryEntry | None:
         candidate = text.strip()
         if not candidate:
@@ -46,6 +48,7 @@ class ClipboardHistoryStore:
             language=language,
             local_only=bool(local_only),
             captured_at=time.time() if captured_at is None else float(captured_at),
+            source_kind="ocr" if source_kind == "ocr" else "clipboard",
         )
         self._next_id += 1
         self._entries.insert(0, entry)
