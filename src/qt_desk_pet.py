@@ -17,10 +17,12 @@ import time
 
 try:
     from AppKit import (
+        NSApplication,
         NSPasteboard,
         NSPasteboardTypeString,
     )
 except ImportError:  # pragma: no cover - non-macOS fallback
+    NSApplication = None
     NSPasteboard = None
     NSPasteboardTypeString = None
 
@@ -1966,7 +1968,7 @@ class ClipboardHistoryDialog(OcrThemedDialog):
     recording_changed = Signal(bool)
 
     def __init__(self, interface_language: str) -> None:
-        super().__init__(frameless=False, always_on_top=False)
+        super().__init__(frameless=False, always_on_top=True)
         self.interface_language = interface_language
         self._entries: dict[int, ClipboardHistoryEntry] = {}
         self.setWindowTitle(history_text(interface_language, "title"))
@@ -3507,10 +3509,19 @@ class QtDeskPet(QObject):
             )
             self.clipboard_history_dialog = dialog
         self._refresh_clipboard_history_dialog()
+        if NSApplication is not None:
+            try:
+                NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+                logging.info("qt_macos_foreground_activation reason=clipboard_history")
+            except Exception:
+                logging.exception("qt_macos_foreground_activation_failed")
+        self.pet.show()
+        self.pet.raise_()
         self.clipboard_history_dialog.show()
         self.clipboard_history_dialog.raise_()
         self.clipboard_history_dialog.activateWindow()
         self.pet.note_activity("clipboard_history")
+        logging.info("qt_clipboard_history_opened topmost=true")
 
     def _toggle_clipboard_history(self) -> None:
         if (
@@ -3518,6 +3529,7 @@ class QtDeskPet(QObject):
             and self.clipboard_history_dialog.isVisible()
         ):
             self.clipboard_history_dialog.hide()
+            logging.info("qt_clipboard_history_hidden shortcut_toggle=true")
             return
         self._open_clipboard_history()
 

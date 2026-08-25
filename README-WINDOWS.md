@@ -4,7 +4,7 @@
 
 1. 完整解压收到的 ZIP，不要只复制 `LanguagePet.exe`。
 2. 双击 `LanguagePet.exe`。
-3. 只使用历史粘贴板时不需要 API Key；右键桌宠打开“历史粘贴板”，或按 `Ctrl + Alt + H`。
+3. 只使用历史粘贴板时不需要 API Key；右键桌宠打开“历史粘贴板”，或按 `Ctrl + Alt + K`。
 4. 需要复制后自动翻译时，开启对应开关并按提示输入自己的 DeepSeek API Key。
 5. 复制支持语言的文字即可自动翻译；需要更换 Key 时，右键桌宠选择“重新配置 API Key”。
 

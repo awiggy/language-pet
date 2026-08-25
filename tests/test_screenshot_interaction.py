@@ -119,7 +119,7 @@ class ScreenshotInteractionTests(unittest.TestCase):
 
     def test_clipboard_history_window_is_resizable_and_not_always_on_top(self) -> None:
         dialog = ClipboardHistoryDialog("zh")
-        self.assertFalse(dialog.windowFlags() & Qt.WindowType.WindowStaysOnTopHint)
+        self.assertTrue(dialog.windowFlags() & Qt.WindowType.WindowStaysOnTopHint)
         self.assertEqual(dialog.windowTitle(), HISTORY_TEXT["zh"]["title"])
         self.assertLessEqual(dialog.minimumWidth(), dialog.width())
         dialog.close()
