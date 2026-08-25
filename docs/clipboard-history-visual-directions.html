@@ -1,0 +1,609 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>历史粘贴板 · 三种视觉方向</title>
+  <style>
+    * { box-sizing: border-box; }
+    :root {
+      color-scheme: light dark;
+      --page: #ececf2;
+      --page-ink: #1f2028;
+      --page-muted: #777b8b;
+      --page-line: rgba(31, 32, 40, .12);
+      --switcher: rgba(255,255,255,.84);
+      --accent: #6668e8;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --page: #111218;
+        --page-ink: #f2f2f6;
+        --page-muted: #9699a7;
+        --page-line: rgba(255,255,255,.11);
+        --switcher: rgba(32,33,42,.86);
+      }
+    }
+    html[data-mode="light"] {
+      color-scheme: light;
+      --page: #ececf2;
+      --page-ink: #1f2028;
+      --page-muted: #777b8b;
+      --page-line: rgba(31, 32, 40, .12);
+      --switcher: rgba(255,255,255,.84);
+    }
+    html[data-mode="dark"] {
+      color-scheme: dark;
+      --page: #111218;
+      --page-ink: #f2f2f6;
+      --page-muted: #9699a7;
+      --page-line: rgba(255,255,255,.11);
+      --switcher: rgba(32,33,42,.86);
+    }
+    body {
+      margin: 0;
+      min-width: 960px;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 10% 0%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 31rem),
+        var(--page);
+      color: var(--page-ink);
+    }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    .page {
+      width: min(1440px, calc(100vw - 48px));
+      margin: 0 auto;
+      padding: 24px 0 42px;
+    }
+    .labbar {
+      display: grid;
+      grid-template-columns: minmax(250px, 1fr) auto minmax(250px, 1fr);
+      align-items: center;
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+    .lab-title strong {
+      display: block;
+      font-size: 16px;
+      letter-spacing: -.02em;
+    }
+    .lab-title span { display: block; margin-top: 4px; color: var(--page-muted); font-size: 12px; }
+    .concept-switcher {
+      display: flex;
+      padding: 4px;
+      border: 1px solid var(--page-line);
+      border-radius: 999px;
+      background: var(--switcher);
+      box-shadow: 0 10px 32px rgba(0,0,0,.08);
+      backdrop-filter: blur(20px);
+    }
+    .concept-switcher button, .mode-switcher button {
+      border: 0;
+      background: transparent;
+      color: var(--page-muted);
+    }
+    .concept-switcher button {
+      min-width: 116px;
+      padding: 9px 14px;
+      border-radius: 999px;
+      font-weight: 650;
+      transition: .18s ease;
+    }
+    .concept-switcher button.active {
+      color: white;
+      background: #292a32;
+      box-shadow: 0 2px 7px rgba(0,0,0,.18);
+    }
+    .mode-switcher { display: flex; justify-content: flex-end; gap: 4px; }
+    .mode-switcher button {
+      padding: 7px 10px;
+      border-radius: 9px;
+      font-size: 12px;
+    }
+    .mode-switcher button.active { color: var(--page-ink); background: color-mix(in srgb, var(--switcher) 92%, transparent); }
+    .direction-note {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 20px;
+      min-height: 46px;
+      margin: 0 4px 13px;
+      color: var(--page-muted);
+      font-size: 13px;
+    }
+    .direction-note strong { color: var(--page-ink); font-size: 14px; }
+    .direction-note .fit { white-space: nowrap; }
+    .stage {
+      position: relative;
+      min-height: 790px;
+    }
+    .concept { display: none; }
+    .concept.active { display: block; animation: appear .22s ease-out; }
+    @keyframes appear { from { opacity: 0; transform: translateY(5px); } }
+    .window {
+      overflow: hidden;
+      min-height: 790px;
+      border-radius: 22px;
+      box-shadow: 0 26px 80px rgba(18, 18, 24, .18), 0 3px 12px rgba(18,18,24,.08);
+    }
+    .traffic { display: flex; gap: 8px; }
+    .traffic i { display: block; width: 11px; height: 11px; border-radius: 50%; }
+    .traffic i:nth-child(1) { background: #ff5f57; }
+    .traffic i:nth-child(2) { background: #febc2e; }
+    .traffic i:nth-child(3) { background: #28c840; }
+    .icon-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border-radius: 9px;
+    }
+    .icon { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .toggle { position: relative; display: inline-flex; width: 38px; height: 22px; flex: 0 0 auto; }
+    .toggle input { position: absolute; opacity: 0; pointer-events: none; }
+    .toggle span { width: 100%; height: 100%; border-radius: 999px; transition: .2s; }
+    .toggle span::after { content: ""; position: absolute; width: 16px; height: 16px; top: 3px; left: 3px; border-radius: 50%; background: white; transition: .2s; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+    .toggle input:checked + span::after { transform: translateX(16px); }
+    .status-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 28px;
+      z-index: 20;
+      transform: translate(-50%, 16px);
+      padding: 10px 15px;
+      border-radius: 999px;
+      background: rgba(20,20,25,.9);
+      color: #fff;
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      transition: .2s;
+      backdrop-filter: blur(18px);
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    /* 01 — Night Shift */
+    .night {
+      --n-bg: #090a0c;
+      --n-panel: #0f1012;
+      --n-raised: #15171a;
+      --n-line: #26292e;
+      --n-line-strong: #383c43;
+      --n-ink: #f5f6f7;
+      --n-soft: #cfd3d8;
+      --n-muted: #7d838c;
+      --n-accent: #dbef52;
+      background: var(--n-bg);
+      color: var(--n-ink);
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+      border: 1px solid #2b2d31;
+      border-radius: 16px;
+    }
+    .night .titlebar {
+      height: 48px;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      padding: 0 16px;
+      border-bottom: .5px solid var(--n-line);
+      background: #0d0e10;
+    }
+    .night .titlebar .caption { color: var(--n-muted); font-size: 12px; font-weight: 600; }
+    .night .titlebar .session { justify-self: end; color: var(--n-muted); font: 11px ui-monospace, monospace; }
+    .night .body { display: grid; grid-template-columns: 338px 1fr; min-height: 741px; }
+    .night .sidebar { border-right: .5px solid var(--n-line); background: #0b0c0e; }
+    .night .brand { padding: 25px 22px 18px; }
+    .night .brand-row { display: flex; justify-content: space-between; align-items: flex-start; }
+    .night h1 { margin: 0; font-size: 23px; font-weight: 510; letter-spacing: -.025em; }
+    .night .count { margin-top: 7px; color: var(--n-muted); font-size: 12px; }
+    .night .live-badge { padding: 5px 8px; border: .5px solid #3c4221; color: var(--n-accent); border-radius: 4px; font: 10px ui-monospace, monospace; letter-spacing: .06em; }
+    .night .search-wrap { position: relative; margin: 0 14px 13px; }
+    .night .search-wrap svg { position: absolute; left: 11px; top: 10px; color: var(--n-muted); }
+    .night .search {
+      width: 100%; height: 36px; padding: 0 11px 0 35px;
+      border: .5px solid var(--n-line); border-radius: 6px;
+      color: var(--n-ink); background: var(--n-panel); outline: none;
+    }
+    .night .search:focus { border-color: var(--n-line-strong); }
+    .night .filters { display: flex; gap: 6px; padding: 0 14px 13px; border-bottom: .5px solid var(--n-line); }
+    .night .filter { padding: 5px 8px; border: .5px solid var(--n-line); border-radius: 4px; color: var(--n-muted); background: transparent; font-size: 11px; }
+    .night .filter.active { color: var(--n-soft); border-color: var(--n-line-strong); background: var(--n-raised); }
+    .night .list { padding: 8px; }
+    .night .item {
+      display: grid; grid-template-columns: 30px 1fr auto; gap: 10px;
+      padding: 12px 10px; border: .5px solid transparent; border-radius: 8px;
+      color: var(--n-soft); cursor: pointer;
+    }
+    .night .item:hover { background: #101215; }
+    .night .item.selected { border-color: var(--n-line-strong); background: var(--n-raised); box-shadow: inset 2px 0 var(--n-accent); }
+    .night .item-index { padding-top: 2px; color: #5c6169; font: 10px ui-monospace, monospace; }
+    .night .item-title { font-size: 13px; line-height: 1.35; }
+    .night .item-meta { margin-top: 7px; color: var(--n-muted); font: 10px ui-monospace, monospace; }
+    .night .item-type { padding: 2px 5px; color: var(--n-muted); border: .5px solid var(--n-line); border-radius: 4px; font: 9px ui-monospace, monospace; }
+    .night .main { display: grid; grid-template-rows: auto 1fr auto; min-width: 0; }
+    .night .toolbar { display: flex; justify-content: space-between; align-items: center; padding: 17px 22px; border-bottom: .5px solid var(--n-line); }
+    .night .toggles { display: flex; gap: 22px; }
+    .night .toggle-row { display: flex; align-items: center; gap: 9px; color: var(--n-soft); font-size: 12px; }
+    .night .toggle span { background: #35383e; }
+    .night .toggle input:checked + span { background: var(--n-accent); }
+    .night .toggle input:checked + span::after { background: #121310; }
+    .night .privacy { display: flex; align-items: center; gap: 7px; color: var(--n-muted); font: 10px ui-monospace, monospace; }
+    .night .privacy .status-dot { background: #42c77a; box-shadow: 0 0 0 3px rgba(66,199,122,.08); }
+    .night .preview { padding: 31px 34px; }
+    .night .preview-meta { display: flex; align-items: center; gap: 9px; color: var(--n-muted); font: 11px ui-monospace, monospace; }
+    .night .preview-meta .language { color: var(--n-accent); }
+    .night .preview h2 { max-width: 760px; margin: 18px 0 9px; font-size: 26px; line-height: 1.25; font-weight: 510; letter-spacing: -.025em; }
+    .night .preview .subline { color: var(--n-muted); font-size: 12px; }
+    .night .text-card { max-width: 850px; margin-top: 28px; padding: 22px 23px; border: .5px solid var(--n-line); border-radius: 12px; background: var(--n-panel); }
+    .night .text-card .label { color: var(--n-muted); font: 10px ui-monospace, monospace; letter-spacing: .07em; text-transform: uppercase; }
+    .night .text-card p { margin: 13px 0 0; color: var(--n-soft); font-size: 16px; line-height: 1.72; }
+    .night .hint { max-width: 850px; display: flex; justify-content: space-between; margin-top: 12px; color: var(--n-muted); font-size: 11px; }
+    .night .actions { display: flex; justify-content: space-between; align-items: center; padding: 15px 22px; border-top: .5px solid var(--n-line); }
+    .night .action-group { display: flex; gap: 8px; }
+    .night .btn { min-height: 36px; padding: 0 13px; border: .5px solid var(--n-line-strong); border-radius: 6px; color: var(--n-soft); background: transparent; font-size: 12px; }
+    .night .btn:hover { background: var(--n-raised); }
+    .night .btn.primary { color: #121310; background: var(--n-accent); border-color: var(--n-accent); font-weight: 650; }
+    .night .btn.danger { color: #d68a8a; }
+
+    /* 02 — Paper */
+    .paper {
+      --p-bg: #f5f1eb;
+      --p-paper: #fbf9f5;
+      --p-ink: #20201e;
+      --p-muted: #706d68;
+      --p-line: #d7d1c9;
+      --p-accent: #305bcf;
+      --p-accent-soft: #dce5ff;
+      --p-mint: #d9ecdf;
+      background: var(--p-bg);
+      color: var(--p-ink);
+      border: 1px solid var(--p-line);
+      border-radius: 28px;
+    }
+    html[data-mode="dark"] .paper {
+      --p-bg: #1b1a18; --p-paper: #22211f; --p-ink: #f0ece5; --p-muted: #9e9990;
+      --p-line: #3a3732; --p-accent: #9bb5ff; --p-accent-soft: #283451; --p-mint: #283a31;
+    }
+    @media (prefers-color-scheme: dark) {
+      html:not([data-mode="light"]) .paper {
+        --p-bg: #1b1a18; --p-paper: #22211f; --p-ink: #f0ece5; --p-muted: #9e9990;
+        --p-line: #3a3732; --p-accent: #9bb5ff; --p-accent-soft: #283451; --p-mint: #283a31;
+      }
+    }
+    .paper .titlebar { display: flex; align-items: center; justify-content: space-between; height: 53px; padding: 0 20px; border-bottom: 1px solid var(--p-line); }
+    .paper .titlebar .caption { font: 12px ui-monospace, monospace; letter-spacing: .04em; color: var(--p-muted); text-transform: uppercase; }
+    .paper .titlebar .privacy { display: flex; align-items: center; gap: 7px; color: var(--p-muted); font: 11px ui-monospace, monospace; }
+    .paper .privacy .status-dot { background: #58a777; }
+    .paper .paper-head { display: grid; grid-template-columns: 1fr auto; align-items: end; padding: 34px 42px 26px; }
+    .paper .eyebrow { margin-bottom: 9px; color: var(--p-accent); font: 11px ui-monospace, monospace; letter-spacing: .11em; text-transform: uppercase; }
+    .paper h1 { margin: 0; font-family: Georgia, "Songti SC", serif; font-size: 39px; line-height: 1; font-weight: 400; letter-spacing: -.025em; }
+    .paper .head-copy { max-width: 520px; margin: 12px 0 0; color: var(--p-muted); font-size: 13px; line-height: 1.55; }
+    .paper .controls { display: flex; gap: 10px; }
+    .paper .control-pill { display: flex; align-items: center; gap: 9px; padding: 10px 13px; border: 1px solid var(--p-line); border-radius: 999px; color: var(--p-muted); background: var(--p-paper); font: 11px ui-monospace, monospace; }
+    .paper .toggle { width: 34px; height: 20px; }
+    .paper .toggle span { background: #bcb8b1; }
+    .paper .toggle span::after { width: 14px; height: 14px; }
+    .paper .toggle input:checked + span { background: var(--p-accent); }
+    .paper .toggle input:checked + span::after { transform: translateX(14px); }
+    .paper .workspace { display: grid; grid-template-columns: 390px 1fr; min-height: 570px; margin: 0 28px 28px; overflow: hidden; border: 1px solid var(--p-line); border-radius: 30px; background: var(--p-paper); }
+    .paper .left { display: grid; grid-template-rows: auto 1fr auto; border-right: 1px solid var(--p-line); }
+    .paper .search-row { padding: 20px; border-bottom: 1px solid var(--p-line); }
+    .paper .search-wrap { display: flex; align-items: center; gap: 10px; padding: 0 16px; height: 43px; border: 1px solid var(--p-line); border-radius: 999px; }
+    .paper .search-wrap svg { color: var(--p-muted); }
+    .paper .search { width: 100%; border: 0; outline: 0; color: var(--p-ink); background: transparent; font-size: 13px; }
+    .paper .list { padding: 12px; }
+    .paper .item { padding: 16px; border: 1px solid transparent; border-radius: 18px; cursor: pointer; }
+    .paper .item + .item { margin-top: 4px; }
+    .paper .item:hover { background: color-mix(in srgb, var(--p-accent-soft) 28%, transparent); }
+    .paper .item.selected { border-color: color-mix(in srgb, var(--p-accent) 30%, var(--p-line)); background: var(--p-accent-soft); }
+    .paper .item-top { display: flex; justify-content: space-between; gap: 15px; color: var(--p-muted); font: 10px ui-monospace, monospace; }
+    .paper .item p { margin: 9px 0 0; font-size: 14px; line-height: 1.45; }
+    .paper .left-foot { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-top: 1px solid var(--p-line); color: var(--p-muted); font: 10px ui-monospace, monospace; }
+    .paper .link-btn { padding: 0; border: 0; color: var(--p-muted); background: transparent; text-decoration: underline; text-underline-offset: 3px; }
+    .paper .preview { display: grid; grid-template-rows: auto 1fr auto; min-width: 0; }
+    .paper .preview-head { display: flex; align-items: center; justify-content: space-between; padding: 22px 28px; border-bottom: 1px solid var(--p-line); }
+    .paper .preview-head span { color: var(--p-muted); font: 11px ui-monospace, monospace; }
+    .paper .preview-head .tag { padding: 6px 10px; color: var(--p-accent); background: var(--p-accent-soft); border-radius: 999px; }
+    .paper .reading { padding: 38px 44px 30px; }
+    .paper .reading .kicker { color: var(--p-muted); font: 10px ui-monospace, monospace; letter-spacing: .11em; text-transform: uppercase; }
+    .paper .reading h2 { max-width: 720px; margin: 16px 0 20px; font-family: Georgia, "Songti SC", serif; font-size: 31px; line-height: 1.18; font-weight: 400; letter-spacing: -.02em; }
+    .paper .reading p { max-width: 740px; margin: 0; font-family: Georgia, "Songti SC", serif; font-size: 18px; line-height: 1.85; }
+    .paper .translation-note { max-width: 740px; margin-top: 28px; padding: 18px 20px; border-left: 3px solid var(--p-accent); background: color-mix(in srgb, var(--p-accent-soft) 48%, transparent); }
+    .paper .translation-note small { display: block; margin-bottom: 7px; color: var(--p-muted); font: 10px ui-monospace, monospace; }
+    .paper .translation-note div { font-size: 14px; line-height: 1.55; }
+    .paper .actions { display: flex; justify-content: space-between; align-items: center; padding: 18px 28px; border-top: 1px solid var(--p-line); }
+    .paper .action-group { display: flex; gap: 9px; }
+    .paper .btn { min-height: 39px; padding: 0 17px; border: 1px solid var(--p-line); border-radius: 999px; color: var(--p-ink); background: transparent; font: 11px ui-monospace, monospace; }
+    .paper .btn.primary { color: white; background: var(--p-accent); border-color: var(--p-accent); }
+    .paper .btn.danger { color: #b14949; }
+
+    /* 03 — Air */
+    .air {
+      --a-bg: #f5f5f8;
+      --a-surface: #fff;
+      --a-soft: #f0f0f5;
+      --a-ink: #1d1d22;
+      --a-muted: #777986;
+      --a-line: rgba(29,29,34,.09);
+      --a-accent: #6668e8;
+      --a-accent-soft: #ededff;
+      background: var(--a-bg);
+      color: var(--a-ink);
+      border: .5px solid var(--a-line);
+      border-radius: 28px;
+    }
+    html[data-mode="dark"] .air {
+      --a-bg: #15161c; --a-surface: #202127; --a-soft: #292a32; --a-ink: #f4f4f7;
+      --a-muted: #989aa7; --a-line: rgba(255,255,255,.09); --a-accent: #9394ff; --a-accent-soft: #292a51;
+    }
+    @media (prefers-color-scheme: dark) {
+      html:not([data-mode="light"]) .air {
+        --a-bg: #15161c; --a-surface: #202127; --a-soft: #292a32; --a-ink: #f4f4f7;
+        --a-muted: #989aa7; --a-line: rgba(255,255,255,.09); --a-accent: #9394ff; --a-accent-soft: #292a51;
+      }
+    }
+    .air .titlebar { height: 52px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 18px; background: var(--a-surface); border-bottom: .5px solid var(--a-line); }
+    .air .titlebar .caption { font-size: 13px; font-weight: 650; }
+    .air .titlebar .shortcut { justify-self: end; padding: 5px 8px; border-radius: 8px; color: var(--a-muted); background: var(--a-soft); font-size: 11px; }
+    .air .air-head { display: flex; justify-content: space-between; align-items: flex-end; padding: 32px 38px 24px; }
+    .air h1 { margin: 0; font-size: 34px; line-height: 1.1; letter-spacing: -.035em; }
+    .air .head-copy { margin: 9px 0 0; color: var(--a-muted); font-size: 13px; }
+    .air .control-stack { display: flex; align-items: center; gap: 8px; }
+    .air .compact-control { display: flex; align-items: center; gap: 10px; height: 39px; padding: 0 13px; border-radius: 13px; background: var(--a-surface); box-shadow: inset 0 0 0 .5px var(--a-line); font-size: 12px; }
+    .air .toggle span { background: #b8bac5; }
+    .air .toggle input:checked + span { background: var(--a-accent); }
+    .air .workspace { display: grid; grid-template-columns: 360px 1fr; gap: 14px; min-height: 600px; padding: 0 20px 20px; }
+    .air .panel { overflow: hidden; border-radius: 22px; background: var(--a-surface); box-shadow: inset 0 0 0 .5px var(--a-line); }
+    .air .left { display: grid; grid-template-rows: auto 1fr auto; }
+    .air .search-row { padding: 14px; }
+    .air .search-wrap { display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 13px; border-radius: 12px; color: var(--a-muted); background: var(--a-soft); }
+    .air .search { width: 100%; border: 0; outline: 0; color: var(--a-ink); background: transparent; font-size: 13px; }
+    .air .list { padding: 0 8px 8px; }
+    .air .item { display: grid; grid-template-columns: 36px 1fr; gap: 10px; padding: 13px 10px; border-radius: 15px; cursor: pointer; }
+    .air .item:hover { background: var(--a-soft); }
+    .air .item.selected { background: var(--a-accent-soft); }
+    .air .avatar { display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 11px; color: var(--a-accent); background: var(--a-surface); box-shadow: inset 0 0 0 .5px var(--a-line); font-size: 12px; font-weight: 700; }
+    .air .item-title { font-size: 13px; line-height: 1.4; }
+    .air .item-meta { display: flex; gap: 8px; margin-top: 5px; color: var(--a-muted); font-size: 10px; }
+    .air .left-foot { display: flex; justify-content: space-between; align-items: center; padding: 14px 17px; border-top: .5px solid var(--a-line); color: var(--a-muted); font-size: 11px; }
+    .air .clear { padding: 5px 8px; border: 0; border-radius: 8px; color: var(--a-muted); background: transparent; }
+    .air .clear:hover { background: var(--a-soft); }
+    .air .preview { display: grid; grid-template-rows: auto 1fr auto; }
+    .air .preview-head { display: flex; justify-content: space-between; align-items: center; padding: 18px 22px; border-bottom: .5px solid var(--a-line); }
+    .air .preview-head .meta { color: var(--a-muted); font-size: 11px; }
+    .air .preview-icons { display: flex; gap: 6px; }
+    .air .icon-button { border: 0; color: var(--a-muted); background: var(--a-soft); }
+    .air .reading { display: flex; align-items: center; justify-content: center; padding: 35px; }
+    .air .reading-inner { width: min(720px, 100%); }
+    .air .language-pill { display: inline-flex; align-items: center; gap: 7px; padding: 6px 9px; border-radius: 999px; color: var(--a-accent); background: var(--a-accent-soft); font-size: 11px; font-weight: 650; }
+    .air .reading h2 { margin: 21px 0 13px; font-size: 29px; line-height: 1.25; letter-spacing: -.025em; }
+    .air .reading p { margin: 0; font-size: 17px; line-height: 1.75; }
+    .air .char-count { margin-top: 24px; color: var(--a-muted); font-size: 11px; }
+    .air .actions { display: flex; justify-content: flex-end; gap: 8px; padding: 16px 20px; border-top: .5px solid var(--a-line); }
+    .air .btn { min-height: 40px; padding: 0 17px; border: 0; border-radius: 12px; color: var(--a-ink); background: var(--a-soft); font-size: 12px; font-weight: 600; }
+    .air .btn.primary { color: white; background: var(--a-accent); }
+    .air .btn.danger { margin-right: auto; color: #c34e55; background: color-mix(in srgb, #e85d66 9%, var(--a-soft)); }
+
+    @media (max-width: 1100px) {
+      .page { width: calc(100vw - 28px); }
+      .concept-switcher button { min-width: 94px; }
+      .night .body { grid-template-columns: 310px 1fr; }
+      .paper .workspace { grid-template-columns: 350px 1fr; }
+      .air .workspace { grid-template-columns: 330px 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="labbar">
+      <div class="lab-title">
+        <strong>历史粘贴板 · 视觉方向</strong>
+        <span>仅比较视觉与信息层级，不改动已验收逻辑</span>
+      </div>
+      <nav class="concept-switcher" aria-label="视觉版本">
+        <button class="active" data-concept="night">01 夜航</button>
+        <button data-concept="paper">02 纸页</button>
+        <button data-concept="air">03 轻盈</button>
+      </nav>
+      <div class="mode-switcher" aria-label="主题预览">
+        <button class="active" data-mode="system">跟随系统</button>
+        <button data-mode="light">浅色</button>
+        <button data-mode="dark">深色</button>
+      </div>
+    </header>
+
+    <div class="direction-note">
+      <div><strong id="directionTitle">01 夜航 · 精确工作台</strong>　<span id="directionText">信息密度最高，操作路径短，适合频繁复制与跨会话搬运。</span></div>
+      <div class="fit" id="directionFit">适合：重度使用 / 小窗口并行</div>
+    </div>
+
+    <section class="stage">
+      <div class="concept active" data-view="night">
+        <div class="window night">
+          <div class="titlebar">
+            <div class="traffic"><i></i><i></i><i></i></div>
+            <div class="caption">LANGUAGE PET / CLIPBOARD</div>
+            <div class="session">SESSION 07 · LOCAL ONLY</div>
+          </div>
+          <div class="body">
+            <aside class="sidebar">
+              <div class="brand">
+                <div class="brand-row">
+                  <div><h1>历史粘贴板</h1><div class="count">本次运行 · 4 / 30 条</div></div>
+                  <span class="live-badge">LIVE</span>
+                </div>
+              </div>
+              <div class="search-wrap">
+                <svg class="icon"><circle cx="8" cy="8" r="5"></circle><path d="m12 12 4 4"></path></svg>
+                <input class="search" placeholder="搜索本次复制内容">
+              </div>
+              <div class="filters"><button class="filter active">全部 4</button><button class="filter">今天</button><button class="filter">长文本 2</button></div>
+              <div class="list">
+                <div class="item selected" data-select="quiet"><span class="item-index">01</span><div><div class="item-title">A quiet tool should stay out of the way until it is needed.</div><div class="item-meta">2 MIN AGO · 68 CHARS</div></div><span class="item-type">EN</span></div>
+                <div class="item" data-select="jp"><span class="item-index">02</span><div><div class="item-title">必要なときだけ、読書の流れを止めずに支援する。</div><div class="item-meta">8 MIN AGO · 27 CHARS</div></div><span class="item-type">JA</span></div>
+                <div class="item" data-select="design"><span class="item-index">03</span><div><div class="item-title">历史记录只保留在当前运行，不写入磁盘。</div><div class="item-meta">12 MIN AGO · 21 CHARS</div></div><span class="item-type">ZH</span></div>
+                <div class="item" data-select="url"><span class="item-index">04</span><div><div class="item-title truncate">https://styles.refero.design/</div><div class="item-meta">18 MIN AGO · LINK</div></div><span class="item-type">URL</span></div>
+              </div>
+            </aside>
+            <section class="main">
+              <div class="toolbar">
+                <div class="toggles">
+                  <label class="toggle-row"><span>启动翻译</span><span class="toggle"><input type="checkbox" checked><span></span></span></label>
+                  <label class="toggle-row"><span>暂停记录</span><span class="toggle"><input type="checkbox"><span></span></span></label>
+                </div>
+                <div class="privacy"><span class="status-dot"></span>MEMORY ONLY · CLOSE TO CLEAR</div>
+              </div>
+              <div class="preview">
+                <div class="preview-meta"><span class="language">ENGLISH</span><span>→</span><span>中文</span><span>·</span><span>已选择</span></div>
+                <h2>安静的工具，在被需要之前不应打扰用户。</h2>
+                <div class="subline">选择记录后，在这里确认完整内容与下一步操作。</div>
+                <div class="text-card">
+                  <div class="label">Original / copied at 14:32</div>
+                  <p>A quiet tool should stay out of the way until it is needed. It should reduce interruption, preserve context, and return control to the reader.</p>
+                </div>
+                <div class="hint"><span>128 characters · plain text</span><span>未写入本地文件</span></div>
+              </div>
+              <div class="actions">
+                <div class="action-group"><button class="btn danger" data-action="delete">删除</button><button class="btn" data-action="clear">清空全部</button></div>
+                <div class="action-group"><button class="btn" data-action="copy">复制选中内容</button><button class="btn primary" data-action="translate">翻译选中内容</button></div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <div class="concept" data-view="paper">
+        <div class="window paper">
+          <div class="titlebar">
+            <div class="traffic"><i></i><i></i><i></i></div>
+            <div class="caption">Clipboard Journal</div>
+            <div class="privacy"><span class="status-dot"></span>仅保留本次运行</div>
+          </div>
+          <header class="paper-head">
+            <div>
+              <div class="eyebrow">Language Pet · Local workspace</div>
+              <h1>拾起刚刚读过的句子</h1>
+              <p class="head-copy">最多保留 30 条普通复制文本。关闭桌宠后自动清空，不留下额外记录。</p>
+            </div>
+            <div class="controls">
+              <label class="control-pill"><span>启动翻译</span><span class="toggle"><input type="checkbox" checked><span></span></span></label>
+              <label class="control-pill"><span>暂停记录</span><span class="toggle"><input type="checkbox"><span></span></span></label>
+            </div>
+          </header>
+          <div class="workspace">
+            <aside class="left">
+              <div class="search-row"><div class="search-wrap"><svg class="icon"><circle cx="8" cy="8" r="5"></circle><path d="m12 12 4 4"></path></svg><input class="search" placeholder="在 4 条记录中搜索"></div></div>
+              <div class="list">
+                <div class="item selected" data-select="quiet"><div class="item-top"><span>英文 · 2 分钟前</span><span>68 字符</span></div><p>A quiet tool should stay out of the way until it is needed.</p></div>
+                <div class="item" data-select="jp"><div class="item-top"><span>日文 · 8 分钟前</span><span>27 字符</span></div><p>必要なときだけ、読書の流れを止めずに支援する。</p></div>
+                <div class="item" data-select="design"><div class="item-top"><span>中文 · 12 分钟前</span><span>21 字符</span></div><p>历史记录只保留在当前运行，不写入磁盘。</p></div>
+                <div class="item" data-select="url"><div class="item-top"><span>链接 · 18 分钟前</span><span>29 字符</span></div><p class="truncate">https://styles.refero.design/</p></div>
+              </div>
+              <div class="left-foot"><span>4 / 30</span><button class="link-btn" data-action="clear">清空全部</button></div>
+            </aside>
+            <section class="preview">
+              <div class="preview-head"><span>14:32 · 刚刚从浏览器复制</span><span class="tag">英文 → 中文</span></div>
+              <div class="reading">
+                <div class="kicker">Original passage</div>
+                <h2>A quiet tool should stay out of the way until it is needed.</h2>
+                <p>It should reduce interruption, preserve context, and return control to the reader.</p>
+                <div class="translation-note"><small>翻译预览</small><div>一个安静的工具，在被需要之前不应打扰用户。它应减少中断、保留上下文，并把控制权交还给读者。</div></div>
+              </div>
+              <div class="actions"><button class="btn danger" data-action="delete">删除</button><div class="action-group"><button class="btn" data-action="copy">复制选中内容</button><button class="btn primary" data-action="translate">翻译选中内容</button></div></div>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <div class="concept" data-view="air">
+        <div class="window air">
+          <div class="titlebar">
+            <div class="traffic"><i></i><i></i><i></i></div>
+            <div class="caption">历史粘贴板</div>
+            <div class="shortcut">⌃⌥K</div>
+          </div>
+          <header class="air-head">
+            <div><h1>最近复制</h1><p class="head-copy">本次运行中的 4 条内容 · 关闭后自动清空</p></div>
+            <div class="control-stack">
+              <label class="compact-control"><span>启动翻译</span><span class="toggle"><input type="checkbox" checked><span></span></span></label>
+              <label class="compact-control"><span>暂停记录</span><span class="toggle"><input type="checkbox"><span></span></span></label>
+            </div>
+          </header>
+          <div class="workspace">
+            <aside class="panel left">
+              <div class="search-row"><div class="search-wrap"><svg class="icon"><circle cx="8" cy="8" r="5"></circle><path d="m12 12 4 4"></path></svg><input class="search" placeholder="搜索复制内容"></div></div>
+              <div class="list">
+                <div class="item selected" data-select="quiet"><span class="avatar">EN</span><div><div class="item-title">A quiet tool should stay out of the way until it is needed.</div><div class="item-meta"><span>2 分钟前</span><span>68 字符</span></div></div></div>
+                <div class="item" data-select="jp"><span class="avatar">日</span><div><div class="item-title">必要なときだけ、読書の流れを止めずに支援する。</div><div class="item-meta"><span>8 分钟前</span><span>27 字符</span></div></div></div>
+                <div class="item" data-select="design"><span class="avatar">中</span><div><div class="item-title">历史记录只保留在当前运行，不写入磁盘。</div><div class="item-meta"><span>12 分钟前</span><span>21 字符</span></div></div></div>
+                <div class="item" data-select="url"><span class="avatar">↗</span><div><div class="item-title truncate">https://styles.refero.design/</div><div class="item-meta"><span>18 分钟前</span><span>链接</span></div></div></div>
+              </div>
+              <div class="left-foot"><span><span class="status-dot" style="background:#49a66d"></span>　只存于内存 · 4 / 30</span><button class="clear" data-action="clear">清空</button></div>
+            </aside>
+            <section class="panel preview">
+              <div class="preview-head"><div class="meta">今天 14:32 · 纯文本</div><div class="preview-icons"><button class="icon-button" data-action="copy" title="复制"><svg class="icon"><rect x="6" y="6" width="9" height="9" rx="2"></rect><path d="M4 12H3a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v1"></path></svg></button><button class="icon-button" data-action="delete" title="删除"><svg class="icon"><path d="M3 5h12M7 5V3h4v2M5 5l1 11h6l1-11M8 8v5M11 8v5"></path></svg></button></div></div>
+              <div class="reading"><div class="reading-inner"><span class="language-pill"><span class="status-dot" style="background:currentColor"></span>English · 已选中</span><h2>A quiet tool should stay out of the way until it is needed.</h2><p>It should reduce interruption, preserve context, and return control to the reader.</p><div class="char-count">128 个字符　·　复制于浏览器　·　不会写入磁盘</div></div></div>
+              <div class="actions"><button class="btn danger" data-action="delete">删除</button><button class="btn" data-action="copy">复制选中内容</button><button class="btn primary" data-action="translate">翻译选中内容</button></div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <div class="toast" role="status">概念交互反馈</div>
+
+  <script>
+    const directions = {
+      night: { title: '01 夜航 · 精确工作台', text: '信息密度最高，操作路径短，适合频繁复制与跨会话搬运。', fit: '适合：重度使用 / 小窗口并行' },
+      paper: { title: '02 纸页 · 安静阅读桌', text: '弱化工具感，把复制内容当成临时读稿；长文本最舒适。', fit: '适合：阅读优先 / 长文本' },
+      air: { title: '03 轻盈 · 原生桌宠', text: '最接近现有产品气质，界面清爽、动作明确，几乎不需要学习。', fit: '适合：默认方案 / 大多数用户' }
+    };
+    const html = document.documentElement;
+    const toast = document.querySelector('.toast');
+    let toastTimer;
+    function showToast(message) {
+      toast.textContent = message;
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 1400);
+    }
+    document.querySelectorAll('[data-concept]').forEach(button => button.addEventListener('click', () => {
+      document.querySelectorAll('[data-concept]').forEach(b => b.classList.toggle('active', b === button));
+      document.querySelectorAll('[data-view]').forEach(v => v.classList.toggle('active', v.dataset.view === button.dataset.concept));
+      const d = directions[button.dataset.concept];
+      document.querySelector('#directionTitle').textContent = d.title;
+      document.querySelector('#directionText').textContent = d.text;
+      document.querySelector('#directionFit').textContent = d.fit;
+    }));
+    document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => {
+      document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b === button));
+      if (button.dataset.mode === 'system') html.removeAttribute('data-mode');
+      else html.dataset.mode = button.dataset.mode;
+    }));
+    document.querySelectorAll('.item').forEach(item => item.addEventListener('click', () => {
+      const view = item.closest('[data-view]');
+      view.querySelectorAll('.item').forEach(i => i.classList.toggle('selected', i === item));
+      showToast('已切换预览记录');
+    }));
+    document.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', () => {
+      const messages = { copy: '已复制选中内容', translate: '将使用当前主要语言翻译', delete: '视觉演示：删除选中记录', clear: '视觉演示：清空本次记录' };
+      showToast(messages[button.dataset.action] || '操作完成');
+    }));
+    document.querySelectorAll('.toggle input').forEach(input => input.addEventListener('change', () => {
+      showToast(input.checked ? '已开启' : '已关闭');
+    }));
+    document.querySelectorAll('.search').forEach(input => input.addEventListener('input', () => {
+      const list = input.closest('.sidebar, .left')?.querySelector('.list');
+      if (!list) return;
+      const q = input.value.trim().toLowerCase();
+      list.querySelectorAll('.item').forEach(item => { item.style.display = item.textContent.toLowerCase().includes(q) ? '' : 'none'; });
+    }));
+  </script>
+</body>
+</html>
