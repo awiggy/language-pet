@@ -26,9 +26,10 @@ except ImportError:  # pragma: no cover - non-macOS fallback
     NSPasteboard = None
     NSPasteboardTypeString = None
 
-from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QLockFile, QObject, QPoint, QRect, QRectF, QSettings, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QByteArray, QBuffer, QEasingCurve, QIODevice, QLockFile, QObject, QPoint, QPropertyAnimation, QRect, QRectF, QSettings, QSize, Qt, QTimer, Property, Signal
 from PySide6.QtGui import QActionGroup, QColor, QCursor, QFont, QMouseEvent, QPainter, QPainterPath, QPen, QPixmap, QTextCursor
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QApplication,
     QCheckBox,
     QDialog,
@@ -47,6 +48,7 @@ from PySide6.QtWidgets import (
     QTextEdit,
     QVBoxLayout,
     QWidget,
+    QWidgetAction,
 )
 
 try:
@@ -154,7 +156,7 @@ UI_TEXT = {
         "menu_secondary": "第二语言",
         "menu_interface": "界面语言",
         "menu_model": "翻译模型",
-        "menu_auto_translate": "复制后自动翻译",
+        "menu_auto_translate": "启动翻译",
         "auto_translate_on": "复制后自动翻译已开启。\n符合安全和语言条件的内容会继续生成翻译。",
         "auto_translate_off": "复制后自动翻译已关闭。\n后续复制不会调用翻译 API；你仍可在剪贴板历史中手动处理。",
         "model_flash": "快速 · DeepSeek V4 Flash",
@@ -265,7 +267,7 @@ UI_TEXT = {
         "menu_secondary": "Secondary language",
         "menu_interface": "Interface language",
         "menu_model": "Translation model",
-        "menu_auto_translate": "Translate automatically after copying",
+        "menu_auto_translate": "Translation",
         "auto_translate_on": "Automatic translation after copying is on.\nEligible safe-language text will continue to be translated.",
         "auto_translate_off": "Automatic translation after copying is off.\nNew clipboard text will not call the translation API; you can still process it manually from clipboard history.",
         "model_flash": "Fast · DeepSeek V4 Flash",
@@ -376,7 +378,7 @@ UI_TEXT = {
         "menu_secondary": "第二言語",
         "menu_interface": "表示言語",
         "menu_model": "翻訳モデル",
-        "menu_auto_translate": "コピー後に自動翻訳",
+        "menu_auto_translate": "翻訳を開始",
         "auto_translate_on": "コピー後の自動翻訳をオンにしました。\n安全と言語の条件を満たすテキストは引き続き翻訳されます。",
         "auto_translate_off": "コピー後の自動翻訳をオフにしました。\n今後のコピーでは翻訳 API を呼び出しません。履歴から手動で処理できます。",
         "model_flash": "高速 · DeepSeek V4 Flash",
@@ -487,7 +489,7 @@ UI_TEXT = {
         "menu_secondary": "보조 언어",
         "menu_interface": "인터페이스 언어",
         "menu_model": "번역 모델",
-        "menu_auto_translate": "복사 후 자동 번역",
+        "menu_auto_translate": "번역 시작",
         "auto_translate_on": "복사 후 자동 번역을 켰습니다.\n안전 및 언어 조건을 충족하는 텍스트는 계속 번역됩니다.",
         "auto_translate_off": "복사 후 자동 번역을 껐습니다.\n이후 복사 내용은 번역 API를 호출하지 않으며 기록에서 수동으로 처리할 수 있습니다.",
         "model_flash": "빠른 모델 · DeepSeek V4 Flash",
@@ -598,7 +600,7 @@ UI_TEXT = {
         "menu_secondary": "Langue secondaire",
         "menu_interface": "Langue de l’interface",
         "menu_model": "Modèle de traduction",
-        "menu_auto_translate": "Traduire automatiquement après la copie",
+        "menu_auto_translate": "Traduction",
         "auto_translate_on": "La traduction automatique après copie est activée.\nLes textes sûrs et compatibles continueront à être traduits.",
         "auto_translate_off": "La traduction automatique après copie est désactivée.\nLes nouvelles copies n’appelleront pas l’API ; elles pourront être traitées manuellement depuis l’historique.",
         "model_flash": "Rapide · DeepSeek V4 Flash",
@@ -1180,6 +1182,80 @@ class OcrDetailTranslationBridge(QObject):
     failed = Signal(str, str, str)
 
 
+class MenuToggleSwitch(QAbstractButton):
+    """Compact animated ON/OFF switch for the desktop pet menu."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setFixedSize(54, 26)
+        self._knob_position = 0.0
+        self._animation = QPropertyAnimation(self, b"knobPosition", self)
+        self._animation.setDuration(150)
+        self._animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.toggled.connect(self._animate_toggle)
+
+    def setCheckedInstantly(self, checked: bool) -> None:
+        self._animation.stop()
+        self.blockSignals(True)
+        super().setChecked(bool(checked))
+        self.blockSignals(False)
+        self._knob_position = 1.0 if checked else 0.0
+        self.update()
+
+    def _get_knob_position(self) -> float:
+        return self._knob_position
+
+    def _set_knob_position(self, value: float) -> None:
+        self._knob_position = max(0.0, min(1.0, float(value)))
+        self.update()
+
+    knobPosition = Property(
+        float,
+        _get_knob_position,
+        _set_knob_position,
+    )
+
+    def _animate_toggle(self, checked: bool) -> None:
+        self._animation.stop()
+        self._animation.setStartValue(self._knob_position)
+        self._animation.setEndValue(1.0 if checked else 0.0)
+        self._animation.start()
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        track = QRectF(0.5, 1.0, self.width() - 1.0, self.height() - 2.0)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor("#686bd8") if self.isChecked() else QColor("#8b92a6"))
+        painter.drawRoundedRect(track, 12.0, 12.0)
+
+        font = painter.font()
+        font.setPointSizeF(7.0)
+        font.setBold(True)
+        painter.setFont(font)
+        painter.setPen(QColor("#ffffff"))
+        if self.isChecked():
+            painter.drawText(
+                QRectF(5.0, 0.0, 27.0, self.height()),
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                "ON",
+            )
+        else:
+            painter.drawText(
+                QRectF(25.0, 0.0, 25.0, self.height()),
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
+                "OFF",
+            )
+
+        knob_size = 20.0
+        knob_x = 3.0 + (self.width() - knob_size - 6.0) * self._knob_position
+        painter.setBrush(QColor("#ffffff"))
+        painter.drawEllipse(QRectF(knob_x, 3.0, knob_size, knob_size))
+
+
 class PetWidget(QWidget):
     double_clicked = Signal()
     history_requested = Signal()
@@ -1282,16 +1358,39 @@ class PetWidget(QWidget):
             screenshot_label = f"{screenshot_label}\t{self.screenshot_shortcut_label}"
         screenshot_action = menu.addAction(screenshot_label)
         screenshot_action.triggered.connect(self.screenshot_requested.emit)
-        auto_translate_action = menu.addAction(
+        auto_translate_action = QWidgetAction(menu)
+        auto_translate_action.setText(
             ui_text(self.interface_language, "menu_auto_translate")
         )
         auto_translate_action.setCheckable(True)
         auto_translate_action.setChecked(self.auto_translate_enabled)
-        auto_translate_action.triggered.connect(
-            lambda checked=False: self.automatic_translation_changed.emit(
-                bool(checked)
-            )
+        auto_translate_row = QWidget(menu)
+        auto_translate_row.setMinimumWidth(270)
+        auto_translate_row.setFixedHeight(34)
+        auto_translate_layout = QHBoxLayout(auto_translate_row)
+        auto_translate_layout.setContentsMargins(12, 2, 10, 2)
+        auto_translate_layout.setSpacing(12)
+        auto_translate_label = QLabel(
+            ui_text(self.interface_language, "menu_auto_translate"),
+            auto_translate_row,
         )
+        auto_translate_switch = MenuToggleSwitch(auto_translate_row)
+        auto_translate_switch.setAccessibleName(
+            ui_text(self.interface_language, "menu_auto_translate")
+        )
+        auto_translate_switch.setCheckedInstantly(self.auto_translate_enabled)
+        auto_translate_layout.addWidget(auto_translate_label)
+        auto_translate_layout.addStretch(1)
+        auto_translate_layout.addWidget(auto_translate_switch)
+        auto_translate_action.setDefaultWidget(auto_translate_row)
+        menu.addAction(auto_translate_action)
+
+        def apply_auto_translate(checked: bool) -> None:
+            auto_translate_action.setChecked(bool(checked))
+            self.automatic_translation_changed.emit(bool(checked))
+            QTimer.singleShot(180, menu.close)
+
+        auto_translate_switch.toggled.connect(apply_auto_translate)
         menu.addSeparator()
 
         primary_menu = menu.addMenu(ui_text(self.interface_language, "menu_primary"))
@@ -1386,6 +1485,8 @@ class PetWidget(QWidget):
         menu._screenshot_action = screenshot_action
         menu._history_action = history_action
         menu._auto_translate_action = auto_translate_action
+        menu._auto_translate_switch = auto_translate_switch
+        menu._auto_translate_row = auto_translate_row
         return menu
 
     def _show_context_menu(self, global_position: QPoint) -> None:

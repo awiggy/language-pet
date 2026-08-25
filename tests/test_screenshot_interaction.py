@@ -131,8 +131,10 @@ class ScreenshotInteractionTests(unittest.TestCase):
         pet.set_auto_translate_enabled(False)
         menu = pet._build_context_menu()
         self.assertFalse(menu._auto_translate_action.isChecked())
-        menu._auto_translate_action.trigger()
+        self.assertFalse(menu._auto_translate_switch.isChecked())
+        menu._auto_translate_switch.click()
         self.assertEqual(states, [True])
+        self.assertTrue(menu._auto_translate_action.isChecked())
         menu.close()
         pet.close()
 
