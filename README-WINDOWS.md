@@ -29,9 +29,11 @@
 
 普通测试者不需要自己阅读日志。双击发布包中的 `COPY-DIAGNOSTICS.bat`，程序会把系统信息与最近 160 行日志进行常见 key 和用户目录脱敏后复制到剪贴板；直接粘贴给测试负责人即可。
 
-## V3.3 Windows 测试边界
+## V3.3.1 Windows 测试边界
 
-V3.3 检查点包含速读、详解、文章模式、多语言、模型选择和诊断日志。本地 OCR 后端当前使用 macOS Vision，Windows OCR 尚未实现；Windows 截图识别失败不属于这一轮测试范围。详细步骤见 `TESTING-WINDOWS.md`。
+V3.3.1 已支持运行期历史粘贴板、搜索、预览、重新复制、手动翻译、删除、清空与暂停记录；关闭“启动翻译”后可在没有 API Key 的情况下单独使用。历史只保存在本次运行内存中，退出即清空。
+
+本地 OCR 后端当前使用 macOS Vision，Windows OCR 尚未实现；Windows 截图识别失败不属于这一轮测试范围。详细步骤见 `TESTING-WINDOWS.md`。
 
 ## Windows 安全提示
 
